@@ -140,3 +140,32 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Conserver volontairement `PreprocessorState` (JSON pur) plutôt que `ColumnTransformer` + `pickle` pour garder l'image Docker de l'API sobre (sans `scikit-learn`) et indépendante des versions.
 - **Justification** : Réduit l'entraînement CPU de `MLP-M` à `~0,94 s/epoch` (`41,27 s` pour `44` epochs) tout en respectant strictement l'immuabilité et la sobriété des dépendances.
 
+---
+
+## DEC-012 — Étude de `pos_weight` et arbitrage Précision / Rappel par seuillage
+- **Date** : 2026-12-23
+- **Statut** : En arbitrage (compromis à figer avant Test)
+- **Résultats observés sur Validation (`MLP-M (64, 32) ReLU`, `14 422` patients dont `1 273` diabétiques)** :
+  - **Impact de `pos_weight`** :
+    - `pos_weight = None` : `PR-AUC = 0.8706` (seuil F1-max `0.339`, `R = 0.6984`, `P = 0.9280`, `F1 = 0.7970`, `FN = 384`, `FP = 69`)
+    - `pos_weight = 3.0` : `PR-AUC = 0.8704` (seuil F1-max `0.605`, `R = 0.6984`, `P = 0.9299`, `F1 = 0.7977`, `FN = 384`, `FP = 67`)
+    - `pos_weight = 5.0` : `PR-AUC = 0.8690` (seuil F1-max `0.705`, `R = 0.6842`, `P = 0.9530`, `F1 = 0.7965`, `FN = 402`, `FP = 43`)
+  - **Impact du seuil $\tau$ (`pos_weight = None`)** :
+    - `min_recall = 0.00` (`τ = 0.339`) : `R = 69,8 %`, `P = 92,8 %`, `F1 = 0.7970`, `FN = 384`, `FP = 69`
+    - `min_recall = 0.80` (`τ = 0.210`) : `R = 80,2 %`, `P = 68,6 %`, `F1 = 0.7393`, `FN = 252`, `FP = 468`
+    - `min_recall = 0.85` (`τ = 0.152`) : `R = 85,1 %`, `P = 56,9 %`, `F1 = 0.6822`, `FN = 190`, `FP = 819`
+- **Enseignements & Analyse critique** :
+  1. `pos_weight` n'améliore pas la `PR-AUC` et décale simplement les probabilités vers le haut : **`pos_weight = None`** est retenu pour garder des probabilités bien calibrées.
+  2. Le choix entre `τ = 0.339` (`P = 92,8 %`, `R = 69,8 %`) et `τ = 0.210` (`P = 68,6 %`, `R = 80,2 %`) est un **arbitrage métier** : à `τ = 0.210`, près d'1 alerte sur 3 est un Faux Positif (`468 FP`), ce qui peut être jugé insuffisant en Précision ; à l'inverse, à `τ = 0.339`, `384` diabétiques sont manqués (`FN`).
+  3. **Piste intermédiaire** : évaluer un point intermédiaire (ex. `min_recall = 0.75`) et/ou restituer dans l'API/Streamlit la **probabilité calibrée** accompagnée d'un niveau de risque (faible / modéré / élevé) plutôt qu'une décision binaire rigide.
+
+---
+
+## DEC-013 — API ASGI (`Starlette + Uvicorn + Pydantic`) et Interface Web (`Streamlit`)
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** :
+  - Construire l'API de prédiction avec **`Starlette` + `Uvicorn` + `Pydantic`** (déjà installés dans Anaconda, évitant d'ajouter `fastapi` comme dépendance supplémentaire).
+  - Construire l'interface web avec **`Streamlit`** (déjà installé) agissant strictement en client HTTP (`httpx`) vers l'API.
+- **Justification** : Respecte l'architecture découplée du cours (`Streamlit → HTTP → API → PyTorch`), la validation stricte des entrées via Pydantic et la sobriété des dépendances dans Docker.
+

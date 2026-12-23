@@ -155,6 +155,17 @@ Ce document rassemble les questions des checkpoints de validation, leurs répons
 ### Q2. Pourquoi préférer `fig, ax = plt.subplots()` + `ax.plot(...)` à `plt.plot(...)` ?
 - **Réponse clé** : L'interface orientée objet explicite évite l'**état global caché** de `pyplot` (*current figure / current axes*) et les effets de bord associés, ce qui permet d'écrire des fonctions de visualisation pures et réutilisables.
 
+---
+
+## Checkpoint 10 — Validation API (Pydantic) et découplage HTTP
+
+### Q1. Pourquoi valider les entrées JSON avec Pydantic avant d'appeler le MLP ?
+- **Réponse clé** : Un MLP ne traite que des nombres `float32` et est incapable de vérifier la cohérence sémantique ou clinique des entrées (*garbage in, garbage out*). Pydantic bloque dès la frontière HTTP les valeurs nulles (`null`), les types invalides, les catégories inconnues (`gender`, `smoking_history`) et les valeurs cliniques aberrantes (ex. `age <= 0`), en renvoyant une erreur `422` explicite.
+
+### Q2. Pourquoi Streamlit doit-il appeler l'API en HTTP plutôt que de charger le modèle directement ?
+- **Réponse clé** : Pour respecter le **découplage** et l'architecture orientée services : le modèle PyTorch reste isolé dans un service indépendant (conteneurisé dans Docker), réutilisable par n'importe quel client (Streamlit, notebook de vérification, autre application) et déployable séparément.
+
+
 
 
 

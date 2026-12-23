@@ -1,0 +1,13 @@
+{
+  "mlp_config": {
+    "input_dim": 15,
+    "hidden_dims": [
+      64,
+      32
+    ],
+    "activation": "relu",
+    "dropout": 0.2,
+    "use_batch_norm": false
+  },
+  "threshold": 0.33893218636512756
+}

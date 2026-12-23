@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import expit
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -35,11 +34,6 @@ class BinaryMetrics:
     fp: int
     fn: int
     tn: int
-
-
-def logits_to_probs(logits: Float32Array) -> Float32Array:
-    """Convertit des logits bruts en probabilités via scipy.special.expit (C natif)."""
-    return np.asarray(expit(logits), dtype=np.float32)
 
 
 def compute_pr_auc(y_true: Int64Array, y_probs: Float32Array) -> float:
@@ -77,18 +71,14 @@ def find_optimal_threshold(
     min_recall: float = 0.0,
 ) -> float:
     """Trouve sur la Validation le seuil maximisant le F1 (sous contrainte de Rappel minimal)."""
+    if not 0.0 <= min_recall <= 1.0:
+        raise ValueError(f"min_recall doit être dans [0.0, 1.0] (reçu {min_recall}).")
+
     precisions, recalls, thresholds = precision_recall_curve(y_true, y_probs)
     p = precisions[:-1]
     r = recalls[:-1]
 
     denom = p + r
     f1_scores = np.where(denom > 0.0, 2.0 * p * r / denom, 0.0)
-
-    valid_mask = r >= min_recall
-    if not np.any(valid_mask):
-        best_idx = int(np.argmax(f1_scores))
-    else:
-        masked_f1 = np.where(valid_mask, f1_scores, -1.0)
-        best_idx = int(np.argmax(masked_f1))
-
-    return float(thresholds[best_idx])
+    masked_f1 = np.where(r >= min_recall, f1_scores, -1.0)
+    return float(thresholds[int(np.argmax(masked_f1))])

@@ -1,0 +1,44 @@
+{
+  "numeric_means": [
+    41.74959852602514,
+    27.30572932321481,
+    5.530281402123055,
+    138.10545006091942
+  ],
+  "numeric_stds": [
+    22.453596902587446,
+    6.748409828967387,
+    1.0738274727756447,
+    40.914781981316864
+  ],
+  "gender_categories": [
+    "Female",
+    "Male",
+    "Other"
+  ],
+  "smoking_categories": [
+    "No Info",
+    "never",
+    "former",
+    "current",
+    "not current",
+    "ever"
+  ],
+  "feature_names": [
+    "age",
+    "bmi",
+    "HbA1c_level",
+    "blood_glucose_level",
+    "hypertension",
+    "heart_disease",
+    "gender_Female",
+    "gender_Male",
+    "gender_Other",
+    "smoking_No Info",
+    "smoking_never",
+    "smoking_former",
+    "smoking_current",
+    "smoking_not current",
+    "smoking_ever"
+  ]
+}
