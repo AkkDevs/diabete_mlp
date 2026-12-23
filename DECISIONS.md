@@ -169,3 +169,23 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Construire l'interface web avec **`Streamlit`** (déjà installé) agissant strictement en client HTTP (`httpx`) vers l'API.
 - **Justification** : Respecte l'architecture découplée du cours (`Streamlit → HTTP → API → PyTorch`), la validation stricte des entrées via Pydantic et la sobriété des dépendances dans Docker.
 
+---
+
+## DEC-014 — Évaluation finale sur Test et permutation groupée pour l'interprétabilité
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Résultats finaux observés sur le jeu de Test (`14 422` patients, `MLP-M (64, 32) ReLU`, `pos_weight=None`, seuil `τ = 0.3389`)** :
+  - `PR-AUC = 0.8863` | `ROC-AUC = 0.9775` | `F1 = 0.8154` | `Rappel = 0.7311` | `Précision = 0.9217` | `Accuracy = 0.9708` (`VP=930, FP=79, FN=342, VN=13071`).
+- **Décision sur l'interprétabilité** : Remplacer la permutation colonne par colonne par `compute_grouped_permutation_importance` (permutation simultanée des groupes One-Hot `gender_*` et `smoking_*`).
+- **Justification** : Élimine l'artefact qui gonflait artificiellement les modalités fréquentes (`gender_Female`, `smoking_No Info`) par vecteurs One-Hot incohérents, et restitue la hiérarchie médicale réelle : `HbA1c_level (0.5043) > blood_glucose_level (0.4329) > age (0.0523) > bmi (0.0307) > heart_disease (0.0056) > smoking_history (0.0040) > hypertension (0.0028) > gender (0.0012)`.
+
+---
+
+## DEC-015 — Suppression du seuil « modéré » arbitraire et restitution probabiliste
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** :
+  - Supprimer `classify_risk_level` et le seuil arbitraire `moderate_risk_threshold = 0.20`.
+  - Conserver une sortie API/Streamlit strictement cohérente avec la classification binaire (`0`/`1` au seuil calibré $\tau$), tout en mettant au premier plan la **probabilité calibrée** (%), les **écarts Z-score** et un avertissement non diagnostique.
+- **Justification** : Évite toute contradiction entre `prediction = 0` et un niveau « Modéré » non justifié par Validation, tout en gardant une posture rigoureuse d'aide à la décision médicale.
+
