@@ -33,13 +33,13 @@ flowchart TD
     ES --> THR["find_optimal_threshold sur Val — metrics.py"]
     THR --> SAVE["save_model_artifacts (state_dict .pt + JSON)"]
 
-    HEAD -->|"Logit z (1,) en Inférence"| PROB["logits_to_probs : p = sigmoid(z) dans ]0, 1["]
+    HEAD -->|"Logit z (1,) en Inférence"| PROB["torch.sigmoid(z) : probabilité p dans ]0, 1["]
     PROB --> DEC{"p >= seuil tau ?"}
-    DEC -->|"Oui"| POS["Prédiction = 1 (Risque diabète)"]
-    DEC -->|"Non"| NEG["Prédiction = 0 (Sain)"]
+    DEC -->|"Oui"| POS["Positif (1) + p + Z-scores"]
+    DEC -->|"Non"| NEG["Négatif (0) + p + Z-scores"]
 ```
 
 ## Points clés de l'architecture
 - **Contrat & Prétraitement partagés** (`src/diabete_mlp/schema.py`, `src/diabete_mlp/preprocessing.py`) : garantissent que le notebook et l'API produisent exactement le même vecteur `(1, 15)` en `float32`.
 - **Séparation Train / Inférence** (`src/diabete_mlp/train.py`, `src/diabete_mlp/model.py`) : `train_mlp` active `Dropout` et la rétropropagation (`loss.backward()`), tandis que `predict_probabilities` passe en `model.eval()` + `torch.inference_mode()`.
-- **Évaluation & Seuillage** (`src/diabete_mlp/metrics.py`) : convertit les logits en probabilités via `logits_to_probs` et applique le seuil optimal $\tau$ calibré uniquement sur la Validation.
+- **Évaluation & Inférence** (`src/diabete_mlp/metrics.py`, `src/diabete_mlp/interpretation.py`) : `predict_probabilities` applique `torch.sigmoid` sur le logit final ; `metrics.py` calibre le seuil optimal $\tau$ sur Validation, et `interpretation.py` fournit les écarts Z-score et la permutation groupée.
