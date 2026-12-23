@@ -1,13 +1,14 @@
 """Interface web Streamlit consommant l'API de prédiction via HTTP."""
 
-import os
-
 import httpx
 import streamlit as st
 
+from diabete_mlp.config import load_config
 from diabete_mlp.schema import GENDER_CATEGORIES, SMOKING_CATEGORIES
 
-API_URL = os.environ.get("DIABETE_API_URL", "http://localhost:8000")
+_cfg = load_config()
+API_URL = _cfg.api_url
+API_TIMEOUT = _cfg.api_timeout
 
 st.set_page_config(page_title="Prédiction du Diabète — MLP", page_icon="🩺", layout="centered")
 st.title("🩺 Prédiction du risque de diabète (MLP PyTorch)")
@@ -41,7 +42,7 @@ if submitted:
     }
 
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with httpx.Client(timeout=API_TIMEOUT) as client:
             response = client.post(f"{API_URL}/predict", json=payload)
         response.raise_for_status()
         result = response.json()

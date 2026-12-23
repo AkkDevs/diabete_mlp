@@ -26,6 +26,16 @@ class ProjectConfig(BaseSettings):
     val_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
     test_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
 
+    batch_size: int = Field(default=256, gt=0)
+    max_epochs: int = Field(default=50, gt=0)
+    learning_rate: float = Field(default=1e-3, gt=0.0)
+    weight_decay: float = Field(default=1e-4, ge=0.0)
+    patience: int = Field(default=8, gt=0)
+    min_recall: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    api_url: str = "http://localhost:8000"
+    api_timeout: float = Field(default=10.0, gt=0.0)
+
     @model_validator(mode="after")
     def _check_split_ratios_sum(self) -> Self:
         total = self.train_ratio + self.val_ratio + self.test_ratio
