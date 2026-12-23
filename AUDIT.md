@@ -46,3 +46,10 @@ Audit réalisé sur `src/diabete_mlp/` avant l'étape de visualisation et de ré
    - `load_unique_records` : streaming $O(N)$ via `csv.DictReader` + `dict.fromkeys` (~0,3 s).
    - `find_optimal_threshold` : $O(N \log N)$ sur 14 422 valeurs (< 5 ms).
    - Inférence unitaire (`N = 1`) : < 0,1 ms sur 3 137 paramètres.
+
+---
+
+## 5. Statut après refactoring (`b1e740a`)
+
+- **Toutes les corrections ci-dessus ont été appliquées** : factorisation (`_evaluate_val_and_test`, `_one_hot_encode`, `_to_writable_float_tensor`, `_unpack_records`), typage strict (`MLPConfigDict`), construction déclarative (`itertools.chain.from_iterable`), `scipy.special.expit` / `torch.sigmoid` natifs, batching vectorisé `torch.randperm` et passe unique en validation.
+- **Mesure observée** (`MLP-M (64, 32)`, `44` epochs, `best_epoch=36`) : Prétraitement `3,31 s` | Baseline `0,35 s` | Entraînement MLP `41,27 s` (~`0,94 s/epoch` sur CPU), `Val PR-AUC = 0.8706`, `F1 = 0.7970`.

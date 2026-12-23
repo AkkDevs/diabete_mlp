@@ -12,7 +12,7 @@ flowchart TD
     FIT --> STATE["PreprocessorState immuable (JSON)"]
     STATE --> TRANS["transform_inputs — PatientInput vers matrice X (N, 15) float32"]
 
-    TRANS -->|"Entraînement / Évaluation"| DL["DataLoader (batch_size=256, shuffle=True)"]
+    TRANS -->|"Entraînement / Évaluation"| DL["Batching vectorisé (torch.randperm, batch_size=256)"]
     TRANS -->|"Inférence unitaire (API)"| INF_IN["X (1, 15) float32"]
 
     subgraph PMC["Architecture DiabetesMLP — model.py (3 137 paramètres)"]

@@ -128,3 +128,15 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Retenir `MLP-M (64, 32)` (et `MLP-S (32, 16)`) comme candidates principales, en écartant les architectures trop larges.
   - Tester dans le notebook l'impact de `pos_weight` et d'une contrainte de Rappel minimal (ex. `min_recall=0.80`) pour le choix du seuil $\tau$ sur Validation avant l'évaluation finale unique sur le jeu de Test.
 
+---
+
+## DEC-011 — Optimisation CPU et suppression des réinventions (`b1e740a`)
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** :
+  - Remplacer `DataLoader(TensorDataset)` par un découpage vectorisé par indices (`torch.randperm`) sur tenseurs contigus en RAM.
+  - Unifier l'évaluation de validation par *epoch* en une seule passe avant sous `torch.inference_mode()`.
+  - Utiliser `scipy.special.expit` et `torch.sigmoid` natifs, et vectoriser l'encodage One-Hot en NumPy sans boucle `for`.
+  - Conserver volontairement `PreprocessorState` (JSON pur) plutôt que `ColumnTransformer` + `pickle` pour garder l'image Docker de l'API sobre (sans `scikit-learn`) et indépendante des versions.
+- **Justification** : Réduit l'entraînement CPU de `MLP-M` à `~0,94 s/epoch` (`41,27 s` pour `44` epochs) tout en respectant strictement l'immuabilité et la sobriété des dépendances.
+
