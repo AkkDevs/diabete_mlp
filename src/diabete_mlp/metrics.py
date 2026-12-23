@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.special import expit
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -37,9 +38,13 @@ class BinaryMetrics:
 
 
 def logits_to_probs(logits: Float32Array) -> Float32Array:
-    """Convertit des logits bruts en probabilités via une sigmoïde numériquement stable."""
-    clipped = np.clip(logits, -60.0, 60.0)
-    return (1.0 / (1.0 + np.exp(-clipped))).astype(np.float32, copy=False)
+    """Convertit des logits bruts en probabilités via scipy.special.expit (C natif)."""
+    return np.asarray(expit(logits), dtype=np.float32)
+
+
+def compute_pr_auc(y_true: Int64Array, y_probs: Float32Array) -> float:
+    """Calcule uniquement la PR-AUC (utile pour le suivi léger par epoch)."""
+    return float(average_precision_score(y_true, y_probs))
 
 
 def compute_binary_metrics(
@@ -57,7 +62,7 @@ def compute_binary_metrics(
         precision=float(precision_score(y_true, y_pred, zero_division=0)),
         f1=float(f1_score(y_true, y_pred, zero_division=0)),
         roc_auc=float(roc_auc_score(y_true, y_probs)),
-        pr_auc=float(average_precision_score(y_true, y_probs)),
+        pr_auc=compute_pr_auc(y_true, y_probs),
         accuracy=float(accuracy_score(y_true, y_pred)),
         tp=tp,
         fp=fp,
@@ -73,7 +78,6 @@ def find_optimal_threshold(
 ) -> float:
     """Trouve sur la Validation le seuil maximisant le F1 (sous contrainte de Rappel minimal)."""
     precisions, recalls, thresholds = precision_recall_curve(y_true, y_probs)
-    # precision_recall_curve retourne len(thresholds) == len(precisions) - 1
     p = precisions[:-1]
     r = recalls[:-1]
 

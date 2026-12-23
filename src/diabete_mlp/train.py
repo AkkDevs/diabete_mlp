@@ -1,15 +1,20 @@
-"""Entraînement du MLP PyTorch (Early Stopping, courbes) et baseline Régression Logistique."""
+"""Entraînement vectorisé du MLP PyTorch (Early Stopping, courbes) et baseline linéaire."""
 
 import copy
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
 from sklearn.linear_model import LogisticRegression
 import torch
 from torch import Tensor, nn
-from torch.utils.data import DataLoader, TensorDataset
 
-from diabete_mlp.metrics import BinaryMetrics, compute_binary_metrics, find_optimal_threshold, logits_to_probs
+from diabete_mlp.metrics import (
+    BinaryMetrics,
+    compute_binary_metrics,
+    compute_pr_auc,
+    find_optimal_threshold,
+)
 from diabete_mlp.model import DiabetesMLP, MLPConfig, predict_probabilities
 from diabete_mlp.preprocessing import DatasetSplits
 
@@ -50,17 +55,42 @@ class BaselineResult:
     test_metrics: BinaryMetrics
 
 
-def _evaluate_loss(
+def _to_writable_float_tensor(array: NDArray[np.float32] | NDArray[np.int64]) -> Tensor:
+    """Crée un tenseur float32 contigu sans muter le tableau source en lecture seule."""
+    return torch.from_numpy(np.array(array, dtype=np.float32, copy=True))
+
+
+def _evaluate_val_and_test(
+    splits: DatasetSplits,
+    val_probs: NDArray[np.float32],
+    test_probs: NDArray[np.float32],
+    min_recall: float,
+) -> tuple[float, BinaryMetrics, BinaryMetrics]:
+    """Calibre le seuil sur la Validation puis évalue Validation et Test."""
+    optimal_threshold = find_optimal_threshold(
+        splits.y_val,
+        val_probs,
+        min_recall=min_recall,
+    )
+    val_metrics = compute_binary_metrics(splits.y_val, val_probs, threshold=optimal_threshold)
+    test_metrics = compute_binary_metrics(splits.y_test, test_probs, threshold=optimal_threshold)
+    return optimal_threshold, val_metrics, test_metrics
+
+
+def _evaluate_epoch_val(
     model: DiabetesMLP,
-    x_tensor: Tensor,
-    y_tensor: Tensor,
+    x_val_t: Tensor,
+    y_val_t: Tensor,
+    y_val_np: NDArray[np.int64],
     criterion: nn.Module,
-) -> float:
+) -> tuple[float, float]:
+    """Calcule val_loss et val_pr_auc en une seule passe avant sans gradient."""
     model.eval()
     with torch.inference_mode():
-        logits = model(x_tensor)
-        loss = criterion(logits, y_tensor)
-    return float(loss.item())
+        val_logits = model(x_val_t)
+        val_loss = float(criterion(val_logits, y_val_t).item())
+        val_probs = torch.sigmoid(val_logits).cpu().numpy().astype(np.float32, copy=False)
+    return val_loss, compute_pr_auc(y_val_np, val_probs)
 
 
 def train_mlp(
@@ -69,21 +99,17 @@ def train_mlp(
     train_config: TrainingConfig,
     random_state: int,
 ) -> TrainingResult:
-    """Entraîne un DiabetesMLP sur CPU avec Early Stopping et retourne les courbes + métriques."""
+    """Entraîne un DiabetesMLP sur CPU par batching vectorisé et Early Stopping."""
     torch.manual_seed(random_state)
 
-    x_train_t = torch.from_numpy(np.array(splits.x_train, dtype=np.float32, copy=True))
-    y_train_t = torch.from_numpy(np.array(splits.y_train, dtype=np.float32, copy=True))
-    x_val_t = torch.from_numpy(np.array(splits.x_val, dtype=np.float32, copy=True))
-    y_val_t = torch.from_numpy(np.array(splits.y_val, dtype=np.float32, copy=True))
+    x_train_t = _to_writable_float_tensor(splits.x_train)
+    y_train_t = _to_writable_float_tensor(splits.y_train)
+    x_val_t = _to_writable_float_tensor(splits.x_val)
+    y_val_t = _to_writable_float_tensor(splits.y_val)
 
+    n_samples = int(x_train_t.size(0))
+    batch_size = train_config.batch_size
     generator = torch.Generator().manual_seed(random_state)
-    loader = DataLoader(
-        TensorDataset(x_train_t, y_train_t),
-        batch_size=train_config.batch_size,
-        shuffle=True,
-        generator=generator,
-    )
 
     model = DiabetesMLP(mlp_config)
     pos_weight_tensor = (
@@ -109,29 +135,30 @@ def train_mlp(
 
     for epoch in range(1, train_config.max_epochs + 1):
         model.train()
+        perm = torch.randperm(n_samples, generator=generator)
         batch_loss_sum = 0.0
-        sample_count = 0
 
-        for x_batch, y_batch in loader:
+        for start in range(0, n_samples, batch_size):
+            indices = perm[start : start + batch_size]
+            x_batch = x_train_t[indices]
+            y_batch = y_train_t[indices]
+
             optimizer.zero_grad()
             logits = model(x_batch)
             loss = criterion(logits, y_batch)
             loss.backward()
             optimizer.step()
 
-            batch_size_actual = int(x_batch.size(0))
-            batch_loss_sum += float(loss.item()) * batch_size_actual
-            sample_count += batch_size_actual
+            batch_loss_sum += float(loss.item()) * int(indices.size(0))
 
-        epoch_train_loss = batch_loss_sum / sample_count
-        epoch_val_loss = _evaluate_loss(model, x_val_t, y_val_t, criterion)
-
-        val_probs = predict_probabilities(model, splits.x_val)
-        val_metrics_epoch = compute_binary_metrics(splits.y_val, val_probs, threshold=0.5)
+        epoch_train_loss = batch_loss_sum / n_samples
+        epoch_val_loss, epoch_val_pr_auc = _evaluate_epoch_val(
+            model, x_val_t, y_val_t, splits.y_val, criterion
+        )
 
         train_losses.append(epoch_train_loss)
         val_losses.append(epoch_val_loss)
-        val_pr_aucs.append(val_metrics_epoch.pr_auc)
+        val_pr_aucs.append(epoch_val_pr_auc)
 
         if epoch_val_loss < best_val_loss - 1e-5:
             best_val_loss = epoch_val_loss
@@ -146,16 +173,12 @@ def train_mlp(
     model.load_state_dict(best_state)
     model.eval()
 
-    best_val_probs = predict_probabilities(model, splits.x_val)
-    optimal_threshold = find_optimal_threshold(
-        splits.y_val,
-        best_val_probs,
-        min_recall=train_config.min_recall_for_threshold,
+    optimal_threshold, val_metrics, test_metrics = _evaluate_val_and_test(
+        splits,
+        predict_probabilities(model, splits.x_val),
+        predict_probabilities(model, splits.x_test),
+        train_config.min_recall_for_threshold,
     )
-    val_metrics = compute_binary_metrics(splits.y_val, best_val_probs, threshold=optimal_threshold)
-
-    test_probs = predict_probabilities(model, splits.x_test)
-    test_metrics = compute_binary_metrics(splits.y_test, test_probs, threshold=optimal_threshold)
 
     return TrainingResult(
         model=model,
@@ -179,15 +202,10 @@ def train_logistic_baseline(
     clf.fit(splits.x_train, splits.y_train)
 
     val_probs = clf.predict_proba(splits.x_val)[:, 1].astype(np.float32)
-    optimal_threshold = find_optimal_threshold(
-        splits.y_val,
-        val_probs,
-        min_recall=min_recall_for_threshold,
-    )
-    val_metrics = compute_binary_metrics(splits.y_val, val_probs, threshold=optimal_threshold)
-
     test_probs = clf.predict_proba(splits.x_test)[:, 1].astype(np.float32)
-    test_metrics = compute_binary_metrics(splits.y_test, test_probs, threshold=optimal_threshold)
+    optimal_threshold, val_metrics, test_metrics = _evaluate_val_and_test(
+        splits, val_probs, test_probs, min_recall_for_threshold
+    )
 
     return BaselineResult(
         optimal_threshold=optimal_threshold,

@@ -96,7 +96,6 @@ def load_unique_records(csv_path: Path) -> tuple[LabeledRecord, ...]:
     """Charge le CSV en streaming et déduplique de façon déterministe."""
     with csv_path.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
-        # dict.fromkeys préserve l'ordre d'apparition (contrairement à set/frozenset).
         return tuple(dict.fromkeys(_parse_row(row) for row in reader))
 
 
@@ -138,6 +137,20 @@ def _extract_numeric_matrix(inputs: Sequence[PatientInput]) -> Float32Matrix:
     )
 
 
+def _one_hot_encode(values: Sequence[str], categories: tuple[str, ...]) -> Float32Matrix:
+    """Encodage One-Hot vectorisé sans boucle ni mutation en place."""
+    return (np.asarray(values)[:, None] == np.asarray(categories)).astype(np.float32)
+
+
+def _unpack_records(
+    records: Sequence[LabeledRecord],
+) -> tuple[tuple[PatientInput, ...], Int64Vector]:
+    inputs = tuple(p for p, _ in records)
+    targets = np.asarray([y for _, y in records], dtype=np.int64)
+    targets.setflags(write=False)
+    return inputs, targets
+
+
 def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
     """Calcule moyennes et écarts-types uniquement sur le jeu d'entraînement."""
     numeric = _extract_numeric_matrix(train_inputs)
@@ -175,16 +188,8 @@ def transform_inputs(
         [[p.hypertension, p.heart_disease] for p in inputs],
         dtype=np.float32,
     )
-
-    gender_index = {cat: idx for idx, cat in enumerate(state.gender_categories)}
-    gender_ohe = np.zeros((len(inputs), len(state.gender_categories)), dtype=np.float32)
-    for row_idx, patient in enumerate(inputs):
-        gender_ohe[row_idx, gender_index[patient.gender]] = 1.0
-
-    smoking_index = {cat: idx for idx, cat in enumerate(state.smoking_categories)}
-    smoking_ohe = np.zeros((len(inputs), len(state.smoking_categories)), dtype=np.float32)
-    for row_idx, patient in enumerate(inputs):
-        smoking_ohe[row_idx, smoking_index[patient.smoking_history]] = 1.0
+    gender_ohe = _one_hot_encode([p.gender for p in inputs], state.gender_categories)
+    smoking_ohe = _one_hot_encode([p.smoking_history for p in inputs], state.smoking_categories)
 
     matrix = np.hstack((scaled_numeric, binary, gender_ohe, smoking_ohe)).astype(
         np.float32, copy=False
@@ -198,17 +203,11 @@ def prepare_datasets(config: ProjectConfig) -> DatasetSplits:
     records = load_unique_records(config.data_path)
     train_rec, val_rec, test_rec = split_records(records, config)
 
-    train_inputs = tuple(p for p, _ in train_rec)
-    val_inputs = tuple(p for p, _ in val_rec)
-    test_inputs = tuple(p for p, _ in test_rec)
+    train_inputs, y_train = _unpack_records(train_rec)
+    val_inputs, y_val = _unpack_records(val_rec)
+    test_inputs, y_test = _unpack_records(test_rec)
 
     state = fit_preprocessor(train_inputs)
-
-    y_train = np.asarray([y for _, y in train_rec], dtype=np.int64)
-    y_val = np.asarray([y for _, y in val_rec], dtype=np.int64)
-    y_test = np.asarray([y for _, y in test_rec], dtype=np.int64)
-    for vec in (y_train, y_val, y_test):
-        vec.setflags(write=False)
 
     return DatasetSplits(
         x_train=transform_inputs(train_inputs, state),
