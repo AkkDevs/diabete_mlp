@@ -1,0 +1,130 @@
+# Journal des décisions (Decision Log) — Projet Diabete_MLP
+
+Ce fichier trace chronologiquement les choix techniques, méthodologiques et architecturaux du projet, avec leur contexte, leurs alternatives et leurs justifications (utile pour le rapport technique et la soutenance).
+
+---
+
+## DEC-001 — Standards de développement Python (Typage fort, fonctionnel, immuabilité, sobriété)
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Contexte** : Le projet est évalué notamment sur la qualité du code, la lisibilité, la reproductibilité et l'architecture logicielle (grille de notation du sujet).
+- **Décision** : Adopter un code Python 3.13 fortement typé, rédigé en style fonctionnel et déclaratif avec structures immuables (`@dataclass(frozen=True, slots=True)`, `tuple`, `frozenset`, `NamedTuple`, `MappingProxyType`), en privilégiant la bibliothèque standard et les paquets déjà présents dans l'environnement Anaconda.
+- **Justification** :
+  - Réduit les bugs liés aux effets de bord et aux mutations cachées (notamment critique pour éviter les fuites de données lors du prétraitement).
+  - Rend les contrats d'entrée/sortie explicites entre le pipeline d'entraînement, la sauvegarde des artefacts et l'API de prédiction.
+  - Limite le poids des dépendances et facilite la conteneurisation Docker.
+- **Référence** : [AGENTS.md](AGENTS.md)
+
+---
+
+## DEC-002 — Choix du framework MLP : PyTorch (CPU-only)
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Alternatives considérées** :
+  1. **MLP "maison" en NumPy/SciPy** : très pur fonctionnellement et ultra-léger, mais réinvente la rétropropagation/optimisation et présente un risque de non-conformité stricte vis-à-vis de l'énoncé qui demande TensorFlow/Keras ou PyTorch.
+  2. **TensorFlow / Keras** : conforme à l'énoncé, mais plus lourd en dépendances/Docker et moins adapté au typage strict et au style fonctionnel en Python 3.13.
+  3. **PyTorch (CPU-only)** : conforme à l'énoncé, bon support du typage, contrôle fin sur l'architecture, la perte et la boucle d'entraînement, et empreinte raisonnable sans CUDA.
+- **Décision** : Utiliser **PyTorch en variante CPU-only** (`--index-url https://download.pytorch.org/whl/cpu`), en isolant la partie impérative/mutable (entraînement, optimiseur) du reste du code fonctionnel et immuable.
+- **Justification** :
+  - Le jeu de données tabulaire (100 000 lignes, quelques variables) ne nécessite pas de GPU.
+  - Garantit que le modèle s'entraîne et s'exécute sur une machine standard et dans un conteneur Docker sobre (~200 Mo pour PyTorch CPU contre >2 Go avec CUDA).
+
+---
+
+## DEC-003 — Traçabilité des décisions et démarche étape par étape
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Décision** : Documenter chaque décision structurante dans `DECISIONS.md` au fil de l'avancement, en justifiant systématiquement le *pourquoi* avant le *comment*.
+- **Justification** : Assurer une maîtrise complète du projet de A à Z pour la rédaction du rapport technique et pour la soutenance.
+
+---
+
+## DEC-004 — Suppression des doublons exacts avant le partitionnement
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Constats** : Le dataset brut contient 100 000 lignes dont **3 854 doublons exacts** (96 146 lignes uniques).
+- **Décision** : Supprimer les doublons exacts (en conservant une seule occurrence de chaque ligne unique) **avant** le split Train / Validation / Test.
+- **Justification** : Éviter qu'une même observation ne se retrouve simultanément dans le jeu d'entraînement et dans les jeux de validation/test, ce qui constituerait une fuite de données et biaiserait l'évaluation à la hausse.
+
+---
+
+## DEC-005 — Conservation de `smoking_history = "No Info"` comme catégorie à part entière
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Constats** : La modalité `"No Info"` représente 35 816 lignes (35,8 % du dataset brut).
+- **Alternatives considérées** :
+  1. Supprimer les lignes `"No Info"` (perte de 35,8 % des données).
+  2. Imputer par le mode (`"never"`), au risque de fausser la réalité clinique.
+  3. Conserver `"No Info"` comme modalité explicite dans l'encodage One-Hot.
+- **Décision** : Conserver `"No Info"` comme catégorie à part entière (et comparer l'impact en expérimentation si pertinent).
+- **Justification** :
+  - Préserve l'intégralité des autres variables médicales (`HbA1c_level`, `blood_glucose_level`, `age`, `bmi`).
+  - L'audit empirique confirme un mécanisme **MNAR (*Missing Not At Random*)** : la modalité `"No Info"` présente la moyenne d'âge la plus basse (`33.54` ans, médiane `30.0` ans), **36,7 % de mineurs (`< 18` ans)** (contre 9,7 % pour `"never"` et 0,3 % pour `"former"`), et le taux de diabète le plus faible (`4,1 %` contre `9,5 %` pour `"never"` et `17,0 %` pour `"former"`). L'absence d'information porte donc un réel signal démographique et clinique.
+  - **Validation expérimentale (`MLP-M (64, 32)` sur Validation)** : conserver `"No Info"` obtient `PR-AUC = 0.8707` (vs `0.8691` si imputé par `"never"`). Sur le sous-ensemble commun hors `"No Info"` ($n = 9\,475$), le modèle entraîné avec `"No Info"` surpasse aussi le modèle entraîné sans (`PR-AUC = 0.8781`, `F1 = 0.7991` vs `0.8765`, `0.7968`).
+
+---
+
+## DEC-006 — Stratégie de prétraitement des variables (One-Hot + Z-score + binaires conservées)
+- **Date** : 2026-12-20
+- **Statut** : Adoptée
+- **Décision** :
+  - Variables catégorielles nominales (`gender`, `smoking_history`) : **One-Hot Encoding** (catégories connues figées à partir du Train).
+  - Variables numériques continues (`age`, `bmi`, `HbA1c_level`, `blood_glucose_level`) : **Standardisation Z-score** ($x' = (x - \mu_{\text{train}}) / \sigma_{\text{train}}$) ajustée uniquement sur le Train.
+  - Variables déjà binaires (`hypertension`, `heart_disease` ∈ `{0, 1}`) : conservées en `0` / `1`.
+- **Justification** :
+  - Le One-Hot évite d'induire un ordre artificiel entre modalités nominales dans les combinaisons linéaires du MLP.
+  - Le Z-score conditionne mieux la descente de gradient et résiste mieux aux valeurs extrêmes (ex. `bmi` jusqu'à `95.69`) qu'un MinMaxScaling.
+  - Les variables binaires `0`/`1` sont déjà homogènes avec les colonnes One-Hot.
+
+---
+
+## DEC-007 — Configuration centralisée via `pydantic-settings`
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** : Centraliser les paramètres transverses (`DIABETE_RANDOM_STATE`, `DIABETE_DATA_PATH`, `DIABETE_MODELS_DIR`, ratios de split) dans `ProjectConfig(BaseSettings)` (`pydantic-settings` déjà installé), avec `frozen=True`, `env_prefix="DIABETE_"`, lecture de `.env` et validation de la somme des ratios.
+- **Justification** : Évite le hardcoding, la duplication et l'écriture d'un parseur `.env` manuel, tout en garantissant validation de types et immuabilité entre notebook, entraînement et Docker.
+
+---
+
+## DEC-008 — Conception du MLP PyTorch (architecture, perte, activations et régularisation)
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** :
+  - **Entrée / Sortie** : `15` neurones en entrée (variables prétraitées) → `1` neurone de sortie produisant un *logit* brut $z \in \mathbb{R}$.
+  - **Couches cachées** : architectures compactes en entonnoir (`2` à `3` couches, ex. `32→16`, `64→32`, `128→64→32`) comparées expérimentalement sur la Validation.
+  - **Activations cachées** : `ReLU` et `LeakyReLU` ($\alpha = 0.01$) comparées expérimentalement (`GELU` écartée par sobriété sur CPU tabulaire).
+  - **Initialisation des paramètres** : gaussienne **Kaiming / He** (`kaiming_normal_`) calibrée pour `ReLU`/`LeakyReLU` sur les couches cachées, **Xavier / Glorot** (`xavier_normal_`) sur la couche de sortie linéaire, et biais initialisés à `0`.
+  - **Fonction de perte** : `nn.BCEWithLogitsLoss` (stabilité numérique via *log-sum-exp*) avec évaluation de l'impact de `pos_weight` face au déséquilibre (`8,82 %` de positifs).
+  - **Optimiseur & Régularisation** : `AdamW` (`weight_decay`), `Dropout`, `BatchNorm1d` (à comparer) et *Early Stopping* sur la Validation.
+- **Justification** : Adapté à un problème tabulaire de ~67 000 observations d'entraînement sans surparamétrage excessif, tout en permettant une comparaison rigoureuse de configurations comme demandé dans le cahier des charges.
+
+---
+
+## DEC-009 — Protocole d'évaluation, métriques adaptées au déséquilibre et baseline
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Décision** :
+  - Ne jamais évaluer uniquement à l'**Accuracy** (biaisée à `91,18 %` par la classe majoritaire).
+  - Suivre systématiquement : **Rappel (*Recall*)** (prioritaire pour limiter les Faux Négatifs médicaux), **Précision**, **F1-score**, **ROC-AUC** et **PR-AUC (*Average Precision*)**, ainsi que l'optimisation du seuil de décision $\tau$ sur la Validation.
+  - Comparer le MLP final à une **baseline linéaire** (Régression Logistique `15 → 1`).
+- **Justification** : Dans un dépistage médical déséquilibré, manquer un patient diabétique (FN) est cliniquement critique ; le couple Précision/Rappel et la PR-AUC mesurent fidèlement la qualité réelle des prédictions.
+
+---
+
+## DEC-010 — Bilan expérimental sur Validation (4 MLP vs Baseline) et réajustements
+- **Date** : 2026-12-23
+- **Statut** : Adoptée
+- **Parcours & Résultats observés sur Validation** (`max_epochs=50`, `patience=8`, `batch_size=256`, `lr=1e-3`, `weight_decay=1e-4`) :
+  - Baseline Régression Logistique (`16` params) : `PR-AUC = 0.7969`, `F1 = 0.7107`, `Rappel = 0.6088`, `Précision = 0.8535`, `seuil = 0.486`
+  - `MLP-S (32, 16) ReLU` (`1 057` params, best epoch `48/50`) : `PR-AUC = 0.8700`, `F1 = 0.7974`, `Rappel = 0.6866`, `Précision = 0.9510`, `seuil = 0.385`
+  - `MLP-M (64, 32) ReLU` (`3 137` params, best epoch `29/37`) : **`PR-AUC = 0.8707`**, `F1 = 0.7973`, `Rappel = 0.6905`, `Précision = 0.9431`, `seuil = 0.340`
+  - `MLP-M (64, 32) LeakyReLU` (`3 137` params, best epoch `38/46`) : `PR-AUC = 0.8699`, `F1 = 0.7972`, `Rappel = 0.6779`, `Précision = 0.9675`, `seuil = 0.364`
+  - `MLP-L (128, 64, 32) BN+LeakyReLU` (`12 865` params, best epoch `36/44`) : `PR-AUC = 0.8660`, `F1 = 0.7924`, `Rappel = 0.7062`, `Précision = 0.9026`, `seuil = 0.334`
+- **Enseignements tirés** :
+  1. Le MLP surpasse nettement la baseline linéaire (`+0.074` de PR-AUC et `+0.087` de F1), confirmant l'existence de relations non linéaires.
+  2. Sur 15 variables tabulaires, les architectures compactes (`64→32`, `32→16`) généralisent mieux que `128→64→32` avec BatchNorm (plus sobre et meilleur score).
+  3. Le seuil maximisant le F1 se situe autour de `0.34–0.38` (inférieur à `0.50` du fait du déséquilibre), avec une Précision très haute (`~94–97 %`) et un Rappel autour de `~68–69 %`.
+- **Réajustements retenus** :
+  - Retenir `MLP-M (64, 32)` (et `MLP-S (32, 16)`) comme candidates principales, en écartant les architectures trop larges.
+  - Tester dans le notebook l'impact de `pos_weight` et d'une contrainte de Rappel minimal (ex. `min_recall=0.80`) pour le choix du seuil $\tau$ sur Validation avant l'évaluation finale unique sur le jeu de Test.
+
