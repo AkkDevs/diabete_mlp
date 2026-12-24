@@ -4,4 +4,4 @@ torch==2.16.0+cpu
 starlette>=1.0,<2
 uvicorn>=0.40,<1
 pydantic>=2.10,<3
-pydantic-settings>=2.8,<3
+python-dotenv>=1.0,<2

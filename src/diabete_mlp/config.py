@@ -1,23 +1,20 @@
-"""Configuration centralisée, stricte (fail-fast) et immuable via pydantic-settings."""
+"""Configuration centralisée, stricte (fail-fast) et immuable via Pydantic."""
 
 import math
+import os
 from pathlib import Path
-from typing import Self
+from typing import Final, Self
 
-from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from dotenv import dotenv_values
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+_ENV_PREFIX: Final[str] = "DIABETE_"
 
 
-class ProjectConfig(BaseSettings):
+class ProjectConfig(BaseModel):
     """Paramètres globaux obligatoires chargés depuis `.env` ou l'environnement."""
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        env_prefix="DIABETE_",
-        frozen=True,
-        extra="ignore",
-    )
+    model_config = ConfigDict(frozen=True)
 
     random_state: int
     data_path: Path
@@ -75,6 +72,11 @@ class ProjectConfig(BaseSettings):
         return self
 
 
-def load_config(env_file: Path = Path(".env")) -> ProjectConfig:
-    """Instancie la configuration validée (lève ValidationError si une variable manque)."""
-    return ProjectConfig(_env_file=env_file)
+def load_config(env_file: Path | None = Path(".env")) -> ProjectConfig:
+    """Charge et valide la configuration (lève ValidationError si une variable manque)."""
+    file_raw = dotenv_values(env_file) if env_file is not None and env_file.is_file() else {}
+    merged = {
+        **{k.removeprefix(_ENV_PREFIX).lower(): v for k, v in file_raw.items() if k.startswith(_ENV_PREFIX) and v is not None},
+        **{k.removeprefix(_ENV_PREFIX).lower(): v for k, v in os.environ.items() if k.startswith(_ENV_PREFIX)},
+    }
+    return ProjectConfig.model_validate(merged)
