@@ -27,10 +27,10 @@ class ProjectConfig(BaseSettings):
     test_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
 
     batch_size: int = Field(default=256, gt=0)
-    max_epochs: int = Field(default=50, gt=0)
+    max_epochs: int = Field(default=80, gt=0)
     learning_rate: float = Field(default=1e-3, gt=0.0)
     weight_decay: float = Field(default=1e-4, ge=0.0)
-    patience: int = Field(default=8, gt=0)
+    patience: int = Field(default=10, gt=0)
     min_recall: float = Field(default=0.0, ge=0.0, le=1.0)
 
     api_url: str = "http://localhost:8000"

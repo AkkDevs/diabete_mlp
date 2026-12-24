@@ -15,13 +15,13 @@ flowchart TD
     TRANS -->|"Entraînement / Évaluation"| DL["Batching vectorisé (torch.randperm, batch_size=256)"]
     TRANS -->|"Inférence unitaire (API)"| INF_IN["X (1, 15) float32"]
 
-    subgraph PMC["Architecture DiabetesMLP — model.py (3 137 paramètres)"]
+    subgraph PMC["Architecture DiabetesMLP — model.py (1 057 paramètres)"]
         IN["Entrée (15 neurones : 4 Z-score + 2 binaires + 9 One-Hot)"]
-        L1["Linear(15, 64) — Kaiming/He normal"]
-        A1["ReLU + Dropout(0.2)"]
-        L2["Linear(64, 32) — Kaiming/He normal"]
-        A2["ReLU + Dropout(0.2)"]
-        HEAD["head : Linear(32, 1) — Xavier normal + squeeze(-1)"]
+        L1["Linear(15, 32) — Kaiming/He normal"]
+        A1["LeakyReLU + Dropout(0.05)"]
+        L2["Linear(32, 16) — Kaiming/He normal"]
+        A2["LeakyReLU + Dropout(0.05)"]
+        HEAD["head : Linear(16, 1) — Xavier normal + squeeze(-1)"]
         IN --> L1 --> A1 --> L2 --> A2 --> HEAD
     end
 

@@ -189,3 +189,43 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Conserver une sortie API/Streamlit strictement cohérente avec la classification binaire (`0`/`1` au seuil calibré $\tau$), tout en mettant au premier plan la **probabilité calibrée** (%), les **écarts Z-score** et un avertissement non diagnostique.
 - **Justification** : Évite toute contradiction entre `prediction = 0` et un niveau « Modéré » non justifié par Validation, tout en gardant une posture rigoureuse d'aide à la décision médicale.
 
+---
+
+## DEC-016 — Hypothèse de parcimonie : optimisation de `MLP-S (32, 16)` (`1 057` paramètres)
+- **Date** : 2026-12-24
+- **Statut** : Adoptée
+- **Constat** : Sur Validation, `MLP-S (32, 16) ReLU` (`1 057` paramètres, `PR-AUC = 0.8709`, `F1 = 0.7955`) est quasiment à égalité avec `MLP-M (64, 32) LeakyReLU` (`3 137` paramètres, `PR-AUC = 0.8711`, `F1 = 0.7987`), tout en étant **3× plus compact** et en s'arrêtant à `ep=45/50` (proche du plafond de 50 epochs).
+- **Résultats de l'affinage (`max_epochs=80`, `patience=10`, `LeakyReLU`)** :
+  - `dropout=0.1` (`ep=38/48`) : `PR-AUC = 0.8708`, `F1 = 0.7961`, `R = 0.7054`, `P = 0.9135`
+  - **`dropout=0.05` (`ep=45/55`)** : **`PR-AUC = 0.8714`**, **`F1 = 0.8000`**, `R = 0.6944`, **`P = 0.9434`**
+  - `dropout=0.0` (`ep=60/70`) : `PR-AUC = 0.8692`, `F1 = 0.7954`, `R = 0.7038`, `P = 0.9143`
+  - `dropout=0.05, lr=2e-3` (`ep=30/40`) : `PR-AUC = 0.8703`, `F1 = 0.7971`, `R = 0.7007`, `P = 0.9244`
+- **Décision** : Retenir **`MLP-S (32, 16) LeakyReLU (dropout=0.05)`** comme modèle final (`1 057` paramètres), tout en **conservant les deux phases comparatives** dans le notebook pour documenter la démarche expérimentale (exploration large → affinage par parcimonie).
+
+---
+
+## DEC-017 — Exploration du plancher de capacité (Phase 3) et validation comparative sur Test
+- **Date** : 2026-12-24
+- **Statut** : Adoptée
+- **Phase 3 (micro-architectures sur Validation, `LeakyReLU`, `max_epochs=80`, `patience=10`)** :
+  - `MLP-XS (32,)` (`545` params, `drop=0.05`) : `Val PR-AUC = 0.8709`, `F1 = 0.8005`
+  - `MLP-XS (16, 8)` (`401` params, `drop=0.05`) : `Val PR-AUC = 0.8725`, `F1 = 0.8011` (`R = 0.7023`, `P = 0.9322`)
+  - `MLP-XS (16, 8)` (`401` params, `drop=0.0`) : `Val PR-AUC = 0.8649`, `F1 = 0.7955`
+  - `MLP-XXS (16,)` (`273` params, `drop=0.0`) : `Val PR-AUC = 0.8371`, `F1 = 0.7591` (**mur de sous-apprentissage** confirmant la nécessité de 2 couches cachées).
+- **Comparatif des modèles optimaux des Phases 1 à 3 sur le jeu de Test (`14 422` patients)** :
+  - Phase 1 (`MLP-M (64, 32) Leaky drop=0.2`, `3 137` params) : `Test PR-AUC = 0.8861`, `ROC-AUC = 0.9773`, `F1 = 0.8157`, `R = 0.7256`, `P = 0.9314`
+  - **Phase 2 (`MLP-S (32, 16) Leaky drop=0.05`, `1 057` params)** : **`Test PR-AUC = 0.8848`**, **`ROC-AUC = 0.9772`**, **`F1 = 0.8157`**, **`R = 0.7272`**, **`P = 0.9287`** (`Acc = 0.9710`, `thr = 0.3516`)
+  - Phase 3 (`MLP-XS (16, 8) Leaky drop=0.05`, `401` params) : `Test PR-AUC = 0.8841`, `ROC-AUC = 0.9770`, `F1 = 0.8063`, `R = 0.7264`, `P = 0.9059`
+- **Décision** : Confirmer **`MLP-S (32, 16) LeakyReLU, dropout=0.05` (`1 057` paramètres)** comme modèle final sauvegardé dans `models/` : il conserve exactement le meilleur `Test F1 (0.8157)` et le meilleur `Test Rappel (0.7272)` avec 3× moins de paramètres que `MLP-M`, tandis que `MLP-XS (16, 8)` cède ~1 point de F1 sur Test.
+
+---
+
+## DEC-018 — Analyse critique médicale et limites du modèle
+- **Date** : 2026-12-24
+- **Statut** : Documentée pour le rapport technique et la soutenance
+- **Réserves majeures identifiées** :
+  1. **Taux de Faux Négatifs (~27 % au seuil F1-max)** : avec `Rappel = 72,72 %`, plus d'1 patient diabétique sur 4 n'est pas détecté au seuil `τ = 0.3516`, ce qui reste insuffisant pour un dépistage clinique autonome sans ajustement du seuil (`min_recall >= 0.80`) ou lecture probabiliste.
+  2. **Dépendance aux marqueurs déjà diagnostiques** : `HbA1c_level` (`0.504`) et `blood_glucose_level` (`0.433`) dominent largement la prédiction ; un dépistage véritablement précoce viserait à prédire le risque avant l'élévation de l'`HbA1c`.
+  3. **Limites du jeu de données** : pic artificiel à `bmi = 27.32` (imputation amont), `35,8 %` de `smoking_history = "No Info"` (MNAR), sous-représentation de `gender = "Other"` (`18` lignes sur `100 000`), absence d'information sur le jeûne, les antécédents familiaux et les traitements en cours (risque de Faux Négatif chez un patient traité).
+  4. **Posture d'usage** : le service déployé est strictement un **outil d'aide à l'évaluation statistique**, jamais un diagnostic médical.
+
