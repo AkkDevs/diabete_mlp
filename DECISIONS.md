@@ -220,12 +220,13 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 
 ---
 
-## DEC-018 — Analyse critique médicale et limites du modèle
+## DEC-018 — Analyse critique médicale et limites du modèle (confrontation à la pratique clinique)
 - **Date** : 2026-12-24
 - **Statut** : Documentée pour le rapport technique et la soutenance
 - **Réserves majeures identifiées** :
   1. **Taux de Faux Négatifs (~27 % au seuil F1-max)** : avec `Rappel = 72,72 %`, plus d'1 patient diabétique sur 4 n'est pas détecté au seuil `τ = 0.3516`, ce qui reste insuffisant pour un dépistage clinique autonome sans ajustement du seuil (`min_recall >= 0.80`) ou lecture probabiliste.
-  2. **Dépendance aux marqueurs déjà diagnostiques** : `HbA1c_level` (`0.504`) et `blood_glucose_level` (`0.433`) dominent largement la prédiction ; un dépistage véritablement précoce viserait à prédire le risque avant l'élévation de l'`HbA1c`.
-  3. **Limites du jeu de données** : pic artificiel à `bmi = 27.32` (imputation amont), `35,8 %` de `smoking_history = "No Info"` (MNAR), sous-représentation de `gender = "Other"` (`18` lignes sur `100 000`), absence d'information sur le jeûne, les antécédents familiaux et les traitements en cours (risque de Faux Négatif chez un patient traité).
-  4. **Posture d'usage** : le service déployé est strictement un **outil d'aide à l'évaluation statistique**, jamais un diagnostic médical.
+  2. **Dépendance aux critères diagnostiques OMS/ADA eux-mêmes** : `HbA1c_level` (`0.504`, seuil clinique `>= 6,5 %`) et `blood_glucose_level` (`0.433`) dominent la prédiction ; un dépistage véritablement précoce viserait à prédire le risque à partir de l'anamnèse *avant* la prise de sang.
+  3. **Ambiguïté clinique des données et variables manquantes** : `blood_glucose_level` ne précise pas la condition de prélèvement (`140 mg/dL` à jeun est pathologique `>= 126`, mais normal en postprandial) ; pic artificiel à `bmi = 27.32` ; `35,8 %` de `smoking_history = "No Info"` (MNAR) ; `18` cas `gender = "Other"` sur `100 000` ; absence d'antécédents familiaux, de symptômes, de distinction Type 1/Type 2/prédiabète et de traitements en cours (un diabétique traité peut présenter une glycémie normalisée → Faux Négatif).
+  4. **Biais de source et de représentativité géographique (*domain shift*)** : le jeu de données provient de Kaggle (`https://www.kaggle.com/datasets/iammustafatz/diabetes-prediction-dataset`, dossiers médicaux électroniques). Si le modèle est utilisé dans une autre région (ex. Afrique de l'Ouest) dont la population diverge en âge, IMC, génétique, habitudes de vie ou prévalence, ses performances et sa calibration peuvent se dégrader ; un ré-étalonnage voire un ré-entraînement sur données locales serait indispensable.
+  5. **Posture d'usage** : le service évalue un instantané unique sans seconde mesure de confirmation biologique ; il reste strictement un **outil d'aide à l'évaluation statistique**, jamais un diagnostic médical.
 
