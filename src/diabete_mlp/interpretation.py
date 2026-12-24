@@ -3,15 +3,17 @@
 from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
 
-from diabete_mlp.metrics import BinaryMetrics, compute_pr_auc
 from diabete_mlp.model import DiabetesMLP, predict_probabilities
 from diabete_mlp.preprocessing import PreprocessorState
 from diabete_mlp.schema import NUMERIC_FEATURES, PatientInput
+
+if TYPE_CHECKING:
+    from diabete_mlp.metrics import BinaryMetrics
 
 
 class InterpretationDict(TypedDict):
@@ -68,6 +70,8 @@ def _compute_group_importances(
     n_repeats: int,
 ) -> tuple[tuple[str, float], ...]:
     """Mesure la baisse moyenne de PR-AUC en permutant chaque groupe de colonnes d'un bloc."""
+    from diabete_mlp.metrics import compute_pr_auc
+
     rng = np.random.default_rng(random_state)
     baseline_pr_auc = compute_pr_auc(y_val, predict_probabilities(model, x_val))
     work = np.array(x_val, dtype=np.float32, copy=True)
@@ -127,7 +131,7 @@ def compute_grouped_permutation_importance(
 
 def build_interpretation_metadata(
     decision_threshold: float,
-    test_metrics: BinaryMetrics,
+    test_metrics: "BinaryMetrics",
     permutation_importances: tuple[tuple[str, float], ...],
 ) -> InterpretationMetadata:
     """Construit l'objet immuable prêt à être sérialisé dans models/."""

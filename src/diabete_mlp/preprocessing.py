@@ -9,7 +9,6 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.model_selection import train_test_split
 
 from diabete_mlp.config import ProjectConfig
 from diabete_mlp.schema import (
@@ -108,6 +107,8 @@ def split_records(
     tuple[LabeledRecord, ...],
 ]:
     """Découpe stratifié en Train / Validation / Test sans fuite de données."""
+    from sklearn.model_selection import train_test_split
+
     targets = tuple(label for _, label in records)
     temp_ratio = config.val_ratio + config.test_ratio
 
