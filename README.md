@@ -13,11 +13,15 @@ Projet 5 (Analyse des données massives) : chaîne complète de prédiction sur 
 - Documentation : [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [AUDIT.md](AUDIT.md), [REVISION_QA.md](REVISION_QA.md).
 
 ## Reproduire l'entraînement et l'évaluation
-1. Installer les dépendances (dont PyTorch CPU-only) :
+1. Copier le fichier d'environnement (obligatoire, mode *fail-fast*) :
+   ```bash
+   cp .env.example .env
+   ```
+2. Installer les dépendances (dont PyTorch CPU-only) :
    ```bash
    pip install -r requirements.txt
    ```
-2. Exécuter toutes les cellules de `notebooks/diabete_mlp.ipynb` (génère les graphiques et sauvegarde les artefacts dans `models/`).
+3. Exécuter toutes les cellules de `notebooks/diabete_mlp.ipynb` (génère les graphiques et sauvegarde les artefacts dans `models/`).
 
 ## Lancer l'API et l'interface Streamlit en local
 Terminal 1 (API sur le port `8000`) :
@@ -32,7 +36,7 @@ PYTHONPATH=src streamlit run app/streamlit_app.py
 ## Conteneuriser l'API avec Docker et exposer via ngrok
 ```bash
 docker build -t diabete-mlp-api .
-docker run --rm -p 8000:8000 diabete-mlp-api
+docker run --rm --env-file .env -e DIABETE_MODELS_DIR=/app/models -p 8000:8000 diabete-mlp-api
 ```
 Exposition publique de l'API (ou de Streamlit sur `8501`) :
 ```bash

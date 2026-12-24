@@ -1,4 +1,4 @@
-"""Configuration centralisée et immuable via pydantic-settings."""
+"""Configuration centralisée, stricte (fail-fast) et immuable via pydantic-settings."""
 
 import math
 from pathlib import Path
@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class ProjectConfig(BaseSettings):
-    """Paramètres globaux immuables chargés depuis l'environnement et `.env`."""
+    """Paramètres globaux obligatoires chargés depuis `.env` ou l'environnement."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -19,27 +19,27 @@ class ProjectConfig(BaseSettings):
         extra="ignore",
     )
 
-    random_state: int = 42
-    data_path: Path = Path("data/diabetes_prediction_dataset.csv")
-    models_dir: Path = Path("models")
-    weights_filename: str = "diabetes_mlp.pt"
-    meta_filename: str = "model_meta.json"
-    preprocessor_filename: str = "preprocessor.json"
-    interpretation_filename: str = "interpretation.json"
+    random_state: int
+    data_path: Path
+    models_dir: Path
+    weights_filename: str = Field(min_length=1)
+    meta_filename: str = Field(min_length=1)
+    preprocessor_filename: str = Field(min_length=1)
+    interpretation_filename: str = Field(min_length=1)
 
-    train_ratio: float = Field(default=0.70, gt=0.0, lt=1.0)
-    val_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
-    test_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
+    train_ratio: float = Field(gt=0.0, lt=1.0)
+    val_ratio: float = Field(gt=0.0, lt=1.0)
+    test_ratio: float = Field(gt=0.0, lt=1.0)
 
-    batch_size: int = Field(default=256, gt=0)
-    max_epochs: int = Field(default=80, gt=0)
-    learning_rate: float = Field(default=1e-3, gt=0.0)
-    weight_decay: float = Field(default=1e-4, ge=0.0)
-    patience: int = Field(default=10, gt=0)
-    min_recall: float = Field(default=0.0, ge=0.0, le=1.0)
+    batch_size: int = Field(gt=0)
+    max_epochs: int = Field(gt=0)
+    learning_rate: float = Field(gt=0.0)
+    weight_decay: float = Field(ge=0.0)
+    patience: int = Field(gt=0)
+    min_recall: float = Field(ge=0.0, le=1.0)
 
-    api_url: str = "http://localhost:8000"
-    api_timeout: float = Field(default=10.0, gt=0.0)
+    api_url: str = Field(min_length=1)
+    api_timeout: float = Field(gt=0.0)
 
     @property
     def weights_path(self) -> Path:
@@ -75,6 +75,6 @@ class ProjectConfig(BaseSettings):
         return self
 
 
-def load_config() -> ProjectConfig:
-    """Instancie la configuration validée du projet."""
-    return ProjectConfig()
+def load_config(env_file: Path = Path(".env")) -> ProjectConfig:
+    """Instancie la configuration validée (lève ValidationError si une variable manque)."""
+    return ProjectConfig(_env_file=env_file)
