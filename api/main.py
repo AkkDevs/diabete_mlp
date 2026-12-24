@@ -3,8 +3,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-import os
-from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.applications import Starlette
@@ -12,6 +10,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from diabete_mlp.config import load_config
 from diabete_mlp.interpretation import (
     InterpretationMetadata,
     compute_numeric_zscores,
@@ -82,13 +81,10 @@ class ModelBundle:
 
 
 def _load_bundle() -> ModelBundle:
-    models_dir = Path(os.environ.get("DIABETE_MODELS_DIR", "models"))
-    model, threshold = load_model_artifacts(
-        models_dir / "diabetes_mlp.pt",
-        models_dir / "model_meta.json",
-    )
-    preprocessor = PreprocessorState.from_json(models_dir / "preprocessor.json")
-    interpretation = InterpretationMetadata.from_json(models_dir / "interpretation.json")
+    cfg = load_config()
+    model, threshold = load_model_artifacts(cfg.weights_path, cfg.meta_path)
+    preprocessor = PreprocessorState.from_json(cfg.preprocessor_path)
+    interpretation = InterpretationMetadata.from_json(cfg.interpretation_path)
     return ModelBundle(
         model=model,
         preprocessor=preprocessor,
