@@ -150,7 +150,7 @@ def _extract_numeric_matrix(inputs: Sequence[PatientInput]) -> Float32Matrix:
 
 def _one_hot_encode(values: Sequence[str], categories: tuple[str, ...]) -> Float32Matrix:
     """Encodage One-Hot vectorisé sans boucle ni mutation en place."""
-    return (np.asarray(values)[:, None] == np.asarray(categories)).astype(np.float32)
+    return np.asarray(np.asarray(values)[:, None] == np.asarray(categories), dtype=np.float32)
 
 
 def _unpack_records(
@@ -167,8 +167,8 @@ def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
     if not train_inputs:
         raise ValueError("Le jeu d'entraînement ne peut pas être vide.")
     numeric = _extract_numeric_matrix(train_inputs)
-    means = np.mean(numeric, axis=0, dtype=np.float64)
-    stds = np.std(numeric, axis=0, dtype=np.float64)
+    means = np.asarray(np.mean(numeric, axis=0, dtype=np.float64), dtype=np.float64)
+    stds = np.asarray(np.std(numeric, axis=0, dtype=np.float64), dtype=np.float64)
     if np.any(stds == 0.0):
         raise ValueError("Écart-type nul détecté dans les variables numériques d'entraînement.")
 

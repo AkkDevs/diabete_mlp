@@ -230,3 +230,15 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   4. **Biais de source et de représentativité géographique (*domain shift*)** : le jeu de données provient de Kaggle (`https://www.kaggle.com/datasets/iammustafatz/diabetes-prediction-dataset`, dossiers médicaux électroniques). Si le modèle est utilisé dans une autre région (ex. Afrique de l'Ouest) dont la population diverge en âge, IMC, génétique, habitudes de vie ou prévalence, ses performances et sa calibration peuvent se dégrader ; un ré-étalonnage voire un ré-entraînement sur données locales serait indispensable.
   5. **Posture d'usage** : le service évalue un instantané unique sans seconde mesure de confirmation biologique ; il reste strictement un **outil d'aide à l'évaluation statistique**, jamais un diagnostic médical.
 
+---
+
+## DEC-019 — Audit qualité final : découplage des configs, immuabilité stricte, `pytest` et `mypy --strict`
+- **Date** : 2026-12-25
+- **Statut** : Adoptée
+- **Décision** :
+  - Séparer `ProjectConfig` en `APIConfig` (API Docker), `ClientConfig` (Streamlit) et `ProjectConfig` (entraînement) avec chargement *fail-fast* depuis `.env` (`pydantic` + `python-dotenv`, sans valeurs par défaut cachées).
+  - Centraliser `CLINICAL_BOUNDS` dans `schema.py` pour garantir les mêmes bornes entre Streamlit et l'API.
+  - Verrouiller l'immuabilité d'`InterpretationMetadata` via `MappingProxyType`, rendre `compute_grouped_permutation_importance` purement déclarative (`itertools.groupby`, sans mutation en place), et utiliser `ConfusionMatrixDisplay` / `PrecisionRecallDisplay` natifs dans `plots.py`.
+  - Ajouter une suite de `11` tests (`tests/`, `pytest`) et activer `mypy --strict` via `pyproject.toml` (`0` erreur sur les `15` fichiers sources).
+- **Justification** : Garantit l'absence de dérive entre notebook, API et interface web, tout en verrouillant la fiabilité logicielle par vérification automatisée.
+

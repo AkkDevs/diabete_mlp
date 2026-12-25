@@ -9,6 +9,7 @@ Projet 5 (Analyse des données massives) : chaîne complète de prédiction sur 
 - `models/` : artefacts sauvegardés (`diabetes_mlp.pt`, `model_meta.json`, `preprocessor.json`, `interpretation.json`).
 - `api/main.py` : API ASGI (`Starlette` + `Uvicorn` + `Pydantic`).
 - `app/streamlit_app.py` : interface web Streamlit consommant l'API en HTTP.
+- `tests/` & `pyproject.toml` : suite de tests (`pytest`) et vérification de typage strict (`mypy --strict`).
 - `Dockerfile` & `requirements-api.txt` : conteneurisation sobre de l'API (CPU-only).
 - Documentation : [AGENTS.md](AGENTS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUDIT.md](docs/AUDIT.md), [docs/REVISION_QA.md](docs/REVISION_QA.md).
 
@@ -33,10 +34,16 @@ Terminal 2 (Streamlit sur le port `8501`) :
 PYTHONPATH=src streamlit run app/streamlit_app.py
 ```
 
+## Vérifier les tests et le typage strict
+```bash
+pytest -q
+mypy src api app tests
+```
+
 ## Conteneuriser l'API avec Docker et exposer via ngrok
 ```bash
 docker build -t diabete-mlp-api .
-docker run --rm --env-file .env -e DIABETE_MODELS_DIR=/app/models -p 8000:8000 diabete-mlp-api
+docker run --rm -p 8000:8000 diabete-mlp-api
 ```
 Exposition publique de l'API (ou de Streamlit sur `8501`) :
 ```bash

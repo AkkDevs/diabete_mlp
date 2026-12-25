@@ -5,7 +5,7 @@ Ce schéma illustre le fonctionnement complet du Perceptron Multicouche (PMC) re
 ```mermaid
 flowchart TD
     CSV["CSV brut (100 000 lignes)"] --> LOAD["load_unique_records — preprocessing.py (96 146 lignes uniques)"]
-    CFG["ProjectConfig — config.py (pydantic-settings .env)"] --> SPLIT
+    CFG["ProjectConfig — config.py (.env fail-fast)"] --> SPLIT
     LOAD --> SPLIT["split_records — preprocessing.py (Train 67 302 | Val 14 422 | Test 14 422)"]
 
     SPLIT -->|"Train uniquement"| FIT["fit_preprocessor (mu_train, sigma_train)"]
@@ -13,6 +13,7 @@ flowchart TD
     STATE --> TRANS["transform_inputs — PatientInput vers matrice X (N, 15) float32"]
 
     TRANS -->|"Entraînement / Évaluation"| DL["Batching vectorisé (torch.randperm, batch_size=256)"]
+    UI["Streamlit (ClientConfig) -> HTTP POST /predict -> API (APIConfig + Pydantic)"] -->|"PatientInput"| TRANS
     TRANS -->|"Inférence unitaire (API)"| INF_IN["X (1, 15) float32"]
 
     subgraph PMC["Architecture DiabetesMLP — model.py (1 057 paramètres)"]
@@ -40,6 +41,8 @@ flowchart TD
 ```
 
 ## Points clés de l'architecture
-- **Contrat & Prétraitement partagés** (`src/diabete_mlp/schema.py`, `src/diabete_mlp/preprocessing.py`) : garantissent que le notebook et l'API produisent exactement le même vecteur `(1, 15)` en `float32`.
+- **Contrat & Bornes partagés** (`src/diabete_mlp/schema.py`, `src/diabete_mlp/preprocessing.py`) : `PatientInput` et `CLINICAL_BOUNDS` garantissent la même validation entre Streamlit et l'API, et `transform_inputs` garantit le même vecteur `(1, 15)` `float32` entre le notebook et l'API.
+- **Configurations découplées (fail-fast)** (`src/diabete_mlp/config.py`) : `APIConfig` (conteneur Docker), `ClientConfig` (Streamlit) et `ProjectConfig` (entraînement) chargent uniquement leurs variables `.env` obligatoires.
 - **Séparation Train / Inférence** (`src/diabete_mlp/train.py`, `src/diabete_mlp/model.py`) : `train_mlp` active `Dropout` et la rétropropagation (`loss.backward()`), tandis que `predict_probabilities` passe en `model.eval()` + `torch.inference_mode()`.
-- **Évaluation & Inférence** (`src/diabete_mlp/metrics.py`, `src/diabete_mlp/interpretation.py`) : `predict_probabilities` applique `torch.sigmoid` sur le logit final ; `metrics.py` calibre le seuil optimal $\tau$ sur Validation, et `interpretation.py` fournit les écarts Z-score et la permutation groupée.
+- **Évaluation, Visualisation & Interprétabilité** (`src/diabete_mlp/metrics.py`, `plots.py`, `interpretation.py`) : `ConfusionMatrixDisplay` / `PrecisionRecallDisplay` natifs, permutation groupée par variable métier, écarts Z-score et métadonnées `MappingProxyType` immuables.
+- **Déploiement & Qualité** (`api/main.py`, `app/streamlit_app.py`, `tests/`, `pyproject.toml`) : client Streamlit HTTP découplé de l'API ASGI, vérifié par `pytest` et `mypy --strict`.

@@ -120,7 +120,8 @@ class DiabetesMLP(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         """Passe avant retournant un vecteur de logits de forme (batch_size,)."""
-        return self.head(self.backbone(x)).squeeze(-1)
+        logits: Tensor = self.head(self.backbone(x)).squeeze(-1)
+        return logits
 
 
 def count_parameters(model: nn.Module) -> int:
