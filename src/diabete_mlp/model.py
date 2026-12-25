@@ -89,7 +89,8 @@ class DiabetesMLP(nn.Module):
             )
         )
         self.backbone = nn.Sequential(*blocks)
-        self.head = nn.Linear(dims[-1], 1)
+        last_dim = config.hidden_dims[-1] if config.hidden_dims else config.input_dim
+        self.head = nn.Linear(last_dim, 1)
         self._init_weights()
 
     def _init_weights(self) -> None:

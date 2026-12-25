@@ -13,7 +13,7 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Réduit les bugs liés aux effets de bord et aux mutations cachées (notamment critique pour éviter les fuites de données lors du prétraitement).
   - Rend les contrats d'entrée/sortie explicites entre le pipeline d'entraînement, la sauvegarde des artefacts et l'API de prédiction.
   - Limite le poids des dépendances et facilite la conteneurisation Docker.
-- **Référence** : [AGENTS.md](AGENTS.md)
+- **Référence** : [AGENTS.md](../AGENTS.md)
 
 ---
 
