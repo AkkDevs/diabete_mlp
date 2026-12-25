@@ -32,6 +32,12 @@ class TrainingConfig:
     min_recall_for_threshold: float
     pos_weight: float | None = None
 
+    def __post_init__(self) -> None:
+        if self.batch_size <= 0 or self.max_epochs <= 0 or self.patience <= 0:
+            raise ValueError("batch_size, max_epochs et patience doivent être > 0.")
+        if not 0.0 <= self.min_recall_for_threshold <= 1.0:
+            raise ValueError("min_recall_for_threshold doit être dans [0.0, 1.0].")
+
     @classmethod
     def from_project_config(
         cls,

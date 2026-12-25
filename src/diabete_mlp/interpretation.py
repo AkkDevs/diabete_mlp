@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
+from itertools import groupby
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -63,6 +64,25 @@ class InterpretationMetadata:
         )
 
 
+def _with_permuted_columns(
+    x_val: NDArray[np.float32],
+    col_indices: tuple[int, ...],
+    perm: NDArray[np.intp],
+) -> NDArray[np.float32]:
+    """Retourne une nouvelle copie de x_val avec uniquement les colonnes du groupe permutées."""
+    permuted = np.array(x_val, dtype=np.float32, copy=True)
+    permuted[:, col_indices] = x_val[perm][:, col_indices]
+    return permuted
+
+
+def _logical_feature_name(col_name: str) -> str:
+    if col_name.startswith("gender_"):
+        return "gender"
+    if col_name.startswith("smoking_"):
+        return "smoking_history"
+    return col_name
+
+
 def _compute_group_importances(
     model: DiabetesMLP,
     x_val: NDArray[np.float32],
@@ -71,42 +91,35 @@ def _compute_group_importances(
     random_state: int,
     n_repeats: int,
 ) -> tuple[tuple[str, float], ...]:
-    """Mesure la baisse moyenne de PR-AUC en permutant chaque groupe de colonnes d'un bloc."""
+    """Mesure la baisse moyenne de PR-AUC en permutant chaque groupe de colonnes."""
     from diabete_mlp.metrics import compute_pr_auc
 
     rng = np.random.default_rng(random_state)
     baseline_pr_auc = compute_pr_auc(y_val, predict_probabilities(model, x_val))
-    work = np.array(x_val, dtype=np.float32, copy=True)
-    n_rows = int(work.shape[0])
+    n_rows = int(x_val.shape[0])
 
-    importances: list[tuple[str, float]] = []
-    for group_name, col_indices in groups:
-        original_block = work[:, col_indices].copy()
-        drops = [
-            baseline_pr_auc
-            - compute_pr_auc(
-                y_val,
-                predict_probabilities(
-                    model,
-                    _with_permuted_block(work, col_indices, original_block, rng.permutation(n_rows)),
-                ),
-            )
-            for _ in range(n_repeats)
-        ]
-        work[:, col_indices] = original_block
-        importances.append((group_name, float(np.mean(drops))))
-
-    return tuple(sorted(importances, key=lambda item: item[1], reverse=True))
-
-
-def _with_permuted_block(
-    work: NDArray[np.float32],
-    col_indices: tuple[int, ...],
-    original_block: NDArray[np.float32],
-    perm: NDArray[np.intp],
-) -> NDArray[np.float32]:
-    work[:, col_indices] = original_block[perm]
-    return work
+    scored = tuple(
+        (
+            group_name,
+            float(
+                np.mean(
+                    [
+                        baseline_pr_auc
+                        - compute_pr_auc(
+                            y_val,
+                            predict_probabilities(
+                                model,
+                                _with_permuted_columns(x_val, col_indices, rng.permutation(n_rows)),
+                            ),
+                        )
+                        for _ in range(n_repeats)
+                    ]
+                )
+            ),
+        )
+        for group_name, col_indices in groups
+    )
+    return tuple(sorted(scored, key=lambda item: item[1], reverse=True))
 
 
 def compute_grouped_permutation_importance(
@@ -118,18 +131,14 @@ def compute_grouped_permutation_importance(
     n_repeats: int = 3,
 ) -> tuple[tuple[str, float], ...]:
     """Permutation groupée par variable métier (préserve la cohérence One-Hot)."""
-    grouped: dict[str, list[int]] = {}
-    for idx, name in enumerate(feature_names):
-        logical_name = (
-            "gender"
-            if name.startswith("gender_")
-            else "smoking_history"
-            if name.startswith("smoking_")
-            else name
-        )
-        grouped.setdefault(logical_name, []).append(idx)
-
-    groups = tuple((name, tuple(indices)) for name, indices in grouped.items())
+    sorted_cols = sorted(
+        ((idx, _logical_feature_name(name)) for idx, name in enumerate(feature_names)),
+        key=lambda pair: pair[1],
+    )
+    groups = tuple(
+        (logical_name, tuple(idx for idx, _ in group))
+        for logical_name, group in groupby(sorted_cols, key=lambda pair: pair[1])
+    )
     return _compute_group_importances(model, x_val, y_val, groups, random_state, n_repeats)
 
 

@@ -41,6 +41,12 @@ class MLPConfig:
     dropout: float = 0.2
     use_batch_norm: bool = False
 
+    def __post_init__(self) -> None:
+        if not self.hidden_dims or any(d <= 0 for d in self.hidden_dims):
+            raise ValueError("hidden_dims doit contenir au moins une couche cachée > 0.")
+        if not 0.0 <= self.dropout < 1.0:
+            raise ValueError(f"dropout doit être dans [0.0, 1.0[ (reçu {self.dropout}).")
+
     def to_dict(self) -> MLPConfigDict:
         """Sérialise la configuration en dictionnaire typé compatible JSON."""
         return {
@@ -96,8 +102,7 @@ class DiabetesMLP(nn.Module):
             )
         )
         self.backbone = nn.Sequential(*blocks)
-        last_dim = config.hidden_dims[-1] if config.hidden_dims else config.input_dim
-        self.head = nn.Linear(last_dim, 1)
+        self.head = nn.Linear(config.hidden_dims[-1], 1)
         self._init_weights()
 
     def _init_weights(self) -> None:

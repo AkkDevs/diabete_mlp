@@ -164,10 +164,13 @@ def _unpack_records(
 
 def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
     """Calcule moyennes et écarts-types uniquement sur le jeu d'entraînement."""
+    if not train_inputs:
+        raise ValueError("Le jeu d'entraînement ne peut pas être vide.")
     numeric = _extract_numeric_matrix(train_inputs)
     means = np.mean(numeric, axis=0, dtype=np.float64)
     stds = np.std(numeric, axis=0, dtype=np.float64)
-    safe_stds = np.where(stds == 0.0, 1.0, stds)
+    if np.any(stds == 0.0):
+        raise ValueError("Écart-type nul détecté dans les variables numériques d'entraînement.")
 
     feature_names = (
         *NUMERIC_FEATURES,
@@ -178,7 +181,7 @@ def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
 
     return PreprocessorState(
         numeric_means=tuple(float(m) for m in means),
-        numeric_stds=tuple(float(s) for s in safe_stds),
+        numeric_stds=tuple(float(s) for s in stds),
         gender_categories=GENDER_CATEGORIES,
         smoking_categories=SMOKING_CATEGORIES,
         feature_names=feature_names,
@@ -190,6 +193,8 @@ def transform_inputs(
     state: PreprocessorState,
 ) -> Float32Matrix:
     """Transforme des observations brutes en matrice float32 prête pour PyTorch."""
+    if not inputs:
+        raise ValueError("Aucune observation patient fournie à transform_inputs.")
     numeric = _extract_numeric_matrix(inputs)
     means = np.asarray(state.numeric_means, dtype=np.float32)
     stds = np.asarray(state.numeric_stds, dtype=np.float32)
