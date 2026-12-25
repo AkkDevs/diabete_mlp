@@ -9,6 +9,7 @@ from sklearn.linear_model import LogisticRegression
 import torch
 from torch import Tensor, nn
 
+from diabete_mlp.config import ProjectConfig
 from diabete_mlp.metrics import (
     BinaryMetrics,
     compute_binary_metrics,
@@ -21,15 +22,35 @@ from diabete_mlp.preprocessing import DatasetSplits
 
 @dataclass(frozen=True, slots=True)
 class TrainingConfig:
-    """Hyperparamètres immuables d'entraînement."""
+    """Hyperparamètres immuables d'entraînement (construits depuis ProjectConfig)."""
 
-    batch_size: int = 256
-    max_epochs: int = 50
-    learning_rate: float = 1e-3
-    weight_decay: float = 1e-4
-    patience: int = 8
+    batch_size: int
+    max_epochs: int
+    learning_rate: float
+    weight_decay: float
+    patience: int
+    min_recall_for_threshold: float
     pos_weight: float | None = None
-    min_recall_for_threshold: float = 0.0
+
+    @classmethod
+    def from_project_config(
+        cls,
+        config: ProjectConfig,
+        *,
+        pos_weight: float | None = None,
+        max_epochs: int | None = None,
+        patience: int | None = None,
+    ) -> "TrainingConfig":
+        """Construit la configuration d'entraînement à partir des variables `.env`."""
+        return cls(
+            batch_size=config.batch_size,
+            max_epochs=config.max_epochs if max_epochs is None else max_epochs,
+            learning_rate=config.learning_rate,
+            weight_decay=config.weight_decay,
+            patience=config.patience if patience is None else patience,
+            min_recall_for_threshold=config.min_recall,
+            pos_weight=pos_weight,
+        )
 
 
 @dataclass(frozen=True, slots=True)
