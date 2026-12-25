@@ -11,32 +11,32 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 _ENV_PREFIX: Final[str] = "DIABETE_"
 
 
-class ProjectConfig(BaseModel):
-    """Paramètres globaux obligatoires chargés depuis `.env` ou l'environnement."""
+def _read_env_dict(env_file: Path | None) -> dict[str, str]:
+    file_raw = dotenv_values(env_file) if env_file is not None and env_file.is_file() else {}
+    return {
+        **{
+            k.removeprefix(_ENV_PREFIX).lower(): v
+            for k, v in file_raw.items()
+            if k.startswith(_ENV_PREFIX) and v is not None
+        },
+        **{
+            k.removeprefix(_ENV_PREFIX).lower(): v
+            for k, v in os.environ.items()
+            if k.startswith(_ENV_PREFIX)
+        },
+    }
+
+
+class APIConfig(BaseModel):
+    """Configuration minimale requise par le service d'inférence (API Docker)."""
 
     model_config = ConfigDict(frozen=True)
 
-    random_state: int
-    data_path: Path
     models_dir: Path
     weights_filename: str = Field(min_length=1)
     meta_filename: str = Field(min_length=1)
     preprocessor_filename: str = Field(min_length=1)
     interpretation_filename: str = Field(min_length=1)
-
-    train_ratio: float = Field(gt=0.0, lt=1.0)
-    val_ratio: float = Field(gt=0.0, lt=1.0)
-    test_ratio: float = Field(gt=0.0, lt=1.0)
-
-    batch_size: int = Field(gt=0)
-    max_epochs: int = Field(gt=0)
-    learning_rate: float = Field(gt=0.0)
-    weight_decay: float = Field(ge=0.0)
-    patience: int = Field(gt=0)
-    min_recall: float = Field(ge=0.0, le=1.0)
-
-    api_url: str = Field(min_length=1)
-    api_timeout: float = Field(gt=0.0)
 
     @property
     def weights_path(self) -> Path:
@@ -53,6 +53,33 @@ class ProjectConfig(BaseModel):
     @property
     def interpretation_path(self) -> Path:
         return self.models_dir / self.interpretation_filename
+
+
+class ClientConfig(BaseModel):
+    """Configuration minimale requise par l'interface web Streamlit."""
+
+    model_config = ConfigDict(frozen=True)
+
+    api_url: str = Field(min_length=1)
+    api_timeout: float = Field(gt=0.0)
+
+
+class ProjectConfig(APIConfig, ClientConfig):
+    """Configuration complète requise pour l'entraînement et le notebook."""
+
+    random_state: int
+    data_path: Path
+
+    train_ratio: float = Field(gt=0.0, lt=1.0)
+    val_ratio: float = Field(gt=0.0, lt=1.0)
+    test_ratio: float = Field(gt=0.0, lt=1.0)
+
+    batch_size: int = Field(gt=0)
+    max_epochs: int = Field(gt=0)
+    learning_rate: float = Field(gt=0.0)
+    weight_decay: float = Field(ge=0.0)
+    patience: int = Field(gt=0)
+    min_recall: float = Field(ge=0.0, le=1.0)
 
     def resolved_for_root(self, root: Path) -> Self:
         """Résout les chemins relatifs par rapport à `root` (utile depuis `notebooks/`)."""
@@ -72,11 +99,16 @@ class ProjectConfig(BaseModel):
         return self
 
 
+def load_api_config(env_file: Path | None = Path(".env")) -> APIConfig:
+    """Charge uniquement la configuration de l'API (fail-fast)."""
+    return APIConfig.model_validate(_read_env_dict(env_file))
+
+
+def load_client_config(env_file: Path | None = Path(".env")) -> ClientConfig:
+    """Charge uniquement la configuration du client Streamlit (fail-fast)."""
+    return ClientConfig.model_validate(_read_env_dict(env_file))
+
+
 def load_config(env_file: Path | None = Path(".env")) -> ProjectConfig:
-    """Charge et valide la configuration (lève ValidationError si une variable manque)."""
-    file_raw = dotenv_values(env_file) if env_file is not None and env_file.is_file() else {}
-    merged = {
-        **{k.removeprefix(_ENV_PREFIX).lower(): v for k, v in file_raw.items() if k.startswith(_ENV_PREFIX) and v is not None},
-        **{k.removeprefix(_ENV_PREFIX).lower(): v for k, v in os.environ.items() if k.startswith(_ENV_PREFIX)},
-    }
-    return ProjectConfig.model_validate(merged)
+    """Charge et valide la configuration complète du projet (fail-fast)."""
+    return ProjectConfig.model_validate(_read_env_dict(env_file))

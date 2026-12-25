@@ -1,4 +1,4 @@
-"""Fonctions de visualisation pures basées sur l'interface objet de Matplotlib."""
+"""Fonctions de visualisation pures basées sur l'interface objet de Matplotlib et scikit-learn."""
 
 from collections.abc import Sequence
 
@@ -7,7 +7,7 @@ from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.metrics import precision_recall_curve
+from sklearn.metrics import ConfusionMatrixDisplay, PrecisionRecallDisplay
 
 from diabete_mlp.metrics import BinaryMetrics
 from diabete_mlp.train import TrainingResult
@@ -43,13 +43,14 @@ def plot_target_distribution(y: NDArray[np.int64]) -> tuple[Figure, Axes]:
 def plot_numeric_distributions(
     features: dict[str, NDArray[np.float32]],
     y: NDArray[np.int64],
-) -> tuple[Figure, NDArray[np.object_]]:
+) -> tuple[Figure, tuple[Axes, ...]]:
     """Compare les distributions des 4 variables numériques selon le statut diabétique."""
-    fig, axes = plt.subplots(2, 2, figsize=(11, 7))
+    fig, axes_grid = plt.subplots(2, 2, figsize=(11, 7))
+    axes = tuple(axes_grid.ravel())
     mask_neg = y == 0
     mask_pos = y == 1
 
-    for ax, (name, values) in zip(axes.ravel(), features.items(), strict=True):
+    for ax, (name, values) in zip(axes, features.items(), strict=True):
         ax.hist(values[mask_neg], bins=30, density=True, alpha=0.55, label="Sain (0)", color="#4C78A8")
         ax.hist(values[mask_pos], bins=30, density=True, alpha=0.60, label="Diabétique (1)", color="#E45756")
         ax.set_title(f"Distribution de {name}")
@@ -119,14 +120,22 @@ def plot_pr_curves(
     baseline_metrics: BinaryMetrics,
     mlp_metrics: BinaryMetrics,
 ) -> tuple[Figure, Axes]:
-    """Compare les courbes Précision-Rappel de la Baseline et du MLP final."""
-    p_base, r_base, _ = precision_recall_curve(y_true, baseline_probs)
-    p_mlp, r_mlp, _ = precision_recall_curve(y_true, mlp_probs)
-
+    """Compare les courbes Précision-Rappel de la Baseline et du MLP final via scikit-learn."""
     fig, ax = plt.subplots(figsize=(7, 5))
-    ax.plot(r_base, p_base, label=f"Baseline LogReg (PR-AUC = {baseline_metrics.pr_auc:.4f})", color="#72B7B2", linewidth=2)
-    ax.plot(r_mlp, p_mlp, label=f"MLP final (PR-AUC = {mlp_metrics.pr_auc:.4f})", color="#4C78A8", linewidth=2.2)
-
+    PrecisionRecallDisplay.from_predictions(
+        y_true,
+        baseline_probs,
+        ax=ax,
+        name=f"Baseline LogReg (PR-AUC = {baseline_metrics.pr_auc:.4f})",
+        curve_kwargs={"color": "#72B7B2", "linewidth": 2},
+    )
+    PrecisionRecallDisplay.from_predictions(
+        y_true,
+        mlp_probs,
+        ax=ax,
+        name=f"MLP final (PR-AUC = {mlp_metrics.pr_auc:.4f})",
+        curve_kwargs={"color": "#4C78A8", "linewidth": 2.2},
+    )
     ax.scatter(
         [mlp_metrics.recall],
         [mlp_metrics.precision],
@@ -137,8 +146,6 @@ def plot_pr_curves(
     )
 
     ax.set_title("Courbe Précision-Rappel (jeu de Test)")
-    ax.set_xlabel("Rappel (Sensibilité)")
-    ax.set_ylabel("Précision")
     ax.set_xlim(0.0, 1.02)
     ax.set_ylim(0.0, 1.02)
     ax.legend(loc="lower left")
@@ -148,25 +155,14 @@ def plot_pr_curves(
 
 
 def plot_confusion_matrix(metrics: BinaryMetrics, title: str = "Matrice de confusion (Test)") -> tuple[Figure, Axes]:
-    """Affiche la matrice de confusion à partir des compteurs BinaryMetrics."""
+    """Affiche la matrice de confusion via ConfusionMatrixDisplay de scikit-learn."""
     matrix = np.array([[metrics.tn, metrics.fp], [metrics.fn, metrics.tp]])
-    labels = (("VN", "FP"), ("FN", "VP"))
-
     fig, ax = plt.subplots(figsize=(5, 4.5))
-    im = ax.imshow(matrix, cmap="Blues")
-    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-
-    threshold_color = matrix.max() / 2.0
-    for i in range(2):
-        for j in range(2):
-            val = matrix[i, j]
-            color = "white" if val > threshold_color else "black"
-            ax.text(j, i, f"{labels[i][j]}\n{val:,}", ha="center", va="center", color=color, fontsize=11, fontweight="bold")
-
-    ax.set_xticks((0, 1))
-    ax.set_yticks((0, 1))
-    ax.set_xticklabels(("Prédit Sain (0)", "Prédit Diabétique (1)"))
-    ax.set_yticklabels(("Réel Sain (0)", "Réel Diabétique (1)"))
+    display = ConfusionMatrixDisplay(
+        confusion_matrix=matrix,
+        display_labels=("Sain (0)", "Diabétique (1)"),
+    )
+    display.plot(ax=ax, cmap="Blues", colorbar=True, values_format=",d")
     ax.set_title(title)
     fig.tight_layout()
     return fig, ax

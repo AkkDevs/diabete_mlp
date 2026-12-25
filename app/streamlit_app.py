@@ -3,10 +3,10 @@
 import httpx
 import streamlit as st
 
-from diabete_mlp.config import load_config
-from diabete_mlp.schema import GENDER_CATEGORIES, SMOKING_CATEGORIES
+from diabete_mlp.config import load_client_config
+from diabete_mlp.schema import CLINICAL_BOUNDS, GENDER_CATEGORIES, SMOKING_CATEGORIES
 
-_cfg = load_config()
+_cfg = load_client_config()
 API_URL = _cfg.api_url
 API_TIMEOUT = _cfg.api_timeout
 
@@ -18,13 +18,13 @@ with st.form("patient_form"):
     col1, col2 = st.columns(2)
     with col1:
         gender = st.selectbox("Genre", GENDER_CATEGORIES)
-        age = st.number_input("Âge (ans)", min_value=0.1, max_value=120.0, value=45.0, step=1.0)
-        bmi = st.number_input("IMC (BMI)", min_value=10.0, max_value=100.0, value=27.3, step=0.1)
+        age = st.number_input("Âge (ans)", min_value=CLINICAL_BOUNDS.age_min, max_value=CLINICAL_BOUNDS.age_max, value=45.0, step=1.0)
+        bmi = st.number_input("IMC (BMI)", min_value=CLINICAL_BOUNDS.bmi_min, max_value=CLINICAL_BOUNDS.bmi_max, value=27.3, step=0.1)
         hypertension = st.selectbox("Hypertension", (0, 1), format_func=lambda v: "Oui (1)" if v else "Non (0)")
     with col2:
         smoking_history = st.selectbox("Historique tabagique", SMOKING_CATEGORIES)
-        hba1c = st.number_input("HbA1c (%)", min_value=3.0, max_value=15.0, value=5.7, step=0.1)
-        glucose = st.number_input("Glycémie (mg/dL)", min_value=40.0, max_value=400.0, value=140.0, step=1.0)
+        hba1c = st.number_input("HbA1c (%)", min_value=CLINICAL_BOUNDS.hba1c_min, max_value=CLINICAL_BOUNDS.hba1c_max, value=5.7, step=0.1)
+        glucose = st.number_input("Glycémie (mg/dL)", min_value=CLINICAL_BOUNDS.glucose_min, max_value=CLINICAL_BOUNDS.glucose_max, value=140.0, step=1.0)
         heart_disease = st.selectbox("Maladie cardiaque", (0, 1), format_func=lambda v: "Oui (1)" if v else "Non (0)")
 
     submitted = st.form_submit_button("Évaluer le risque", use_container_width=True)

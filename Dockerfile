@@ -3,7 +3,11 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src:/app \
-    DIABETE_MODELS_DIR=/app/models
+    DIABETE_MODELS_DIR=/app/models \
+    DIABETE_WEIGHTS_FILENAME=diabetes_mlp.pt \
+    DIABETE_META_FILENAME=model_meta.json \
+    DIABETE_PREPROCESSOR_FILENAME=preprocessor.json \
+    DIABETE_INTERPRETATION_FILENAME=interpretation.json
 
 WORKDIR /app
 

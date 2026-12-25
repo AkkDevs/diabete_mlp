@@ -10,14 +10,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from diabete_mlp.config import load_config
+from diabete_mlp.config import load_api_config
 from diabete_mlp.interpretation import (
     InterpretationMetadata,
     compute_numeric_zscores,
 )
 from diabete_mlp.model import DiabetesMLP, load_model_artifacts, predict_probabilities
 from diabete_mlp.preprocessing import PreprocessorState, transform_inputs
-from diabete_mlp.schema import BinaryFlag, Gender, PatientInput, SmokingHistory
+from diabete_mlp.schema import CLINICAL_BOUNDS, BinaryFlag, Gender, PatientInput, SmokingHistory
 
 
 class PredictRequest(BaseModel):
@@ -26,13 +26,13 @@ class PredictRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     gender: Gender
-    age: float = Field(gt=0.0, le=120.0)
+    age: float = Field(ge=CLINICAL_BOUNDS.age_min, le=CLINICAL_BOUNDS.age_max)
     hypertension: BinaryFlag
     heart_disease: BinaryFlag
     smoking_history: SmokingHistory
-    bmi: float = Field(gt=5.0, le=120.0)
-    HbA1c_level: float = Field(gt=2.0, le=20.0)
-    blood_glucose_level: float = Field(gt=30.0, le=600.0)
+    bmi: float = Field(ge=CLINICAL_BOUNDS.bmi_min, le=CLINICAL_BOUNDS.bmi_max)
+    HbA1c_level: float = Field(ge=CLINICAL_BOUNDS.hba1c_min, le=CLINICAL_BOUNDS.hba1c_max)
+    blood_glucose_level: float = Field(ge=CLINICAL_BOUNDS.glucose_min, le=CLINICAL_BOUNDS.glucose_max)
 
     def to_patient_input(self) -> PatientInput:
         """Convertit la requête validée en objet métier immuable."""
@@ -81,7 +81,7 @@ class ModelBundle:
 
 
 def _load_bundle() -> ModelBundle:
-    cfg = load_config()
+    cfg = load_api_config()
     model, threshold = load_model_artifacts(cfg.weights_path, cfg.meta_path)
     preprocessor = PreprocessorState.from_json(cfg.preprocessor_path)
     interpretation = InterpretationMetadata.from_json(cfg.interpretation_path)
@@ -107,7 +107,7 @@ async def health(request: Request) -> JSONResponse:
         {
             "status": "ok",
             "threshold": bundle.threshold,
-            "test_metrics": bundle.interpretation.test_metrics,
+            "test_metrics": dict(bundle.interpretation.test_metrics),
         }
     )
 

@@ -24,6 +24,13 @@ class MLPConfigDict(TypedDict):
     use_batch_norm: bool
 
 
+class ModelMetadataDict(TypedDict):
+    """Schéma JSON typé des métadonnées du modèle sauvegardé."""
+
+    mlp_config: MLPConfigDict
+    threshold: float
+
+
 @dataclass(frozen=True, slots=True)
 class MLPConfig:
     """Configuration immuable de l'architecture du MLP."""
@@ -138,7 +145,7 @@ def save_model_artifacts(
     weights_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), weights_path)
 
-    payload = {
+    payload: ModelMetadataDict = {
         "mlp_config": model.config.to_dict(),
         "threshold": float(threshold),
     }
@@ -150,7 +157,7 @@ def load_model_artifacts(
     metadata_path: Path,
 ) -> tuple[DiabetesMLP, float]:
     """Recharge le modèle en mode eval avec weights_only=True (sécurité)."""
-    raw = json.loads(metadata_path.read_text(encoding="utf-8"))
+    raw: ModelMetadataDict = json.loads(metadata_path.read_text(encoding="utf-8"))
     config = MLPConfig.from_dict(raw["mlp_config"])
     threshold = float(raw["threshold"])
 

@@ -5,7 +5,7 @@ import csv
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import cast
+from typing import TypedDict, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -28,6 +28,16 @@ type Float32Matrix = NDArray[np.float32]
 type Int64Vector = NDArray[np.int64]
 
 
+class PreprocessorStateDict(TypedDict):
+    """Schéma JSON typé des paramètres de prétraitement."""
+
+    numeric_means: list[float]
+    numeric_stds: list[float]
+    gender_categories: list[Gender]
+    smoking_categories: list[SmokingHistory]
+    feature_names: list[str]
+
+
 @dataclass(frozen=True, slots=True)
 class PreprocessorState:
     """Paramètres immuables du prétraitement ajustés uniquement sur le Train."""
@@ -40,7 +50,7 @@ class PreprocessorState:
 
     def to_json(self, path: Path) -> None:
         """Sauvegarde les paramètres en JSON lisible et indépendant des versions."""
-        payload = {
+        payload: PreprocessorStateDict = {
             "numeric_means": list(self.numeric_means),
             "numeric_stds": list(self.numeric_stds),
             "gender_categories": list(self.gender_categories),
@@ -53,12 +63,12 @@ class PreprocessorState:
     @classmethod
     def from_json(cls, path: Path) -> "PreprocessorState":
         """Recharge un état de prétraitement depuis JSON."""
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw: PreprocessorStateDict = json.loads(path.read_text(encoding="utf-8"))
         return cls(
             numeric_means=tuple(float(v) for v in raw["numeric_means"]),
             numeric_stds=tuple(float(v) for v in raw["numeric_stds"]),
-            gender_categories=tuple(cast(Gender, v) for v in raw["gender_categories"]),
-            smoking_categories=tuple(cast(SmokingHistory, v) for v in raw["smoking_categories"]),
+            gender_categories=tuple(raw["gender_categories"]),
+            smoking_categories=tuple(raw["smoking_categories"]),
             feature_names=tuple(str(v) for v in raw["feature_names"]),
         )
 

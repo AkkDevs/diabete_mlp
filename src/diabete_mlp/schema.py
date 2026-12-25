@@ -1,4 +1,4 @@
-"""Contrat de données immuable et typage fort des variables du dataset diabète."""
+"""Contrat de données immuable, bornes cliniques et typage fort des variables."""
 
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -24,22 +24,7 @@ BINARY_FEATURES: Final[tuple[str, ...]] = (
     "hypertension",
     "heart_disease",
 )
-CATEGORICAL_FEATURES: Final[tuple[str, ...]] = (
-    "gender",
-    "smoking_history",
-)
 TARGET_COLUMN: Final[str] = "diabetes"
-
-RAW_FEATURE_COLUMNS: Final[tuple[str, ...]] = (
-    "gender",
-    "age",
-    "hypertension",
-    "heart_disease",
-    "smoking_history",
-    "bmi",
-    "HbA1c_level",
-    "blood_glucose_level",
-)
 
 GENDER_CATEGORIES: Final[tuple[Gender, ...]] = ("Female", "Male", "Other")
 SMOKING_CATEGORIES: Final[tuple[SmokingHistory, ...]] = (
@@ -50,6 +35,23 @@ SMOKING_CATEGORIES: Final[tuple[SmokingHistory, ...]] = (
     "not current",
     "ever",
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ClinicalBounds:
+    """Bornes cliniques partagées entre la validation API et l'interface Streamlit."""
+
+    age_min: float = 0.08
+    age_max: float = 120.0
+    bmi_min: float = 5.0
+    bmi_max: float = 120.0
+    hba1c_min: float = 2.0
+    hba1c_max: float = 20.0
+    glucose_min: float = 30.0
+    glucose_max: float = 600.0
+
+
+CLINICAL_BOUNDS: Final[ClinicalBounds] = ClinicalBounds()
 
 
 @dataclass(frozen=True, slots=True)
