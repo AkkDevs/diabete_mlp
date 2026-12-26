@@ -13,18 +13,17 @@ _ENV_PREFIX: Final[str] = "DIABETE_"
 
 def _read_env_dict(env_file: Path | None) -> dict[str, str]:
     file_raw = dotenv_values(env_file) if env_file is not None and env_file.is_file() else {}
-    return {
-        **{
-            k.removeprefix(_ENV_PREFIX).lower(): v
-            for k, v in file_raw.items()
-            if k.startswith(_ENV_PREFIX) and v is not None
-        },
-        **{
-            k.removeprefix(_ENV_PREFIX).lower(): v
-            for k, v in os.environ.items()
-            if k.startswith(_ENV_PREFIX)
-        },
+    from_file: dict[str, str] = {
+        k.removeprefix(_ENV_PREFIX).lower(): str(v)
+        for k, v in file_raw.items()
+        if k.startswith(_ENV_PREFIX) and v is not None
     }
+    from_env: dict[str, str] = {
+        k.removeprefix(_ENV_PREFIX).lower(): v
+        for k, v in os.environ.items()
+        if k.startswith(_ENV_PREFIX)
+    }
+    return from_file | from_env
 
 
 class APIConfig(BaseModel):
