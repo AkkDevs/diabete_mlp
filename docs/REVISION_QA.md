@@ -35,10 +35,10 @@ Ce document rassemble les questions des checkpoints de validation, leurs répons
 - **Réponse clé** : Les supprimer (en conservant une seule occurrence par ligne unique, passant de `100 000` à `96 146` lignes) **avant** le split, afin d'éviter que des exemples identiques soient présents à la fois en entraînement et en test.
 - **Approfondissement** : En apprentissage supervisé, l'évaluation mesure la capacité de **généralisation** sur des observations inédites. Garder des doublons entre Train et Test revient à tester partiellement sur du « par cœur ».
 
-### Q2. Comment traiter `smoking_history = "No Info"` (35,8 % du dataset) ?
-- **Réponse clé** : Le conserver comme une **catégorie à part entière** (plutôt que supprimer 35,8 % des données ou imputer par `"never"`), et éventuellement comparer expérimentalement l'impact avec/sans cette modalité.
-- **Approfondissement (audit empirique)** :
-  - L'audit montre un mécanisme **MNAR (*Missing Not At Random*)** : `"No Info"` regroupe une population nettement plus jeune (âge moyen `33,54` ans, **36,7 % de `< 18` ans**, taux de diabète `4,1 %` contre `9,5 %` pour `"never"` et `17,0 %` pour `"former"`).
+### Q2. Comment traiter `smoking_history = "No Info"` (`34,2 %` des données dédupliquées) ?
+- **Réponse clé** : Le conserver comme une **catégorie à part entière** (plutôt que supprimer `34,2 %` des données ou imputer par `"never"`), et éventuellement comparer expérimentalement l'impact avec/sans cette modalité.
+- **Approfondissement (audit empirique après déduplication)** :
+  - L'audit montre un mécanisme **MNAR (*Missing Not At Random*)** : `"No Info"` (`n = 32 887`) regroupe une population nettement plus jeune (âge moyen `32,63` ans, **`38,4 %` de `< 18` ans**, taux de diabète `4,4 %` contre `9,7 %` pour `"never"` et `17,1 %` pour `"former"`).
   - L'absence d'information est donc porteuse d'un signal clinique/démographique réel que le MLP peut exploiter via le One-Hot Encoding.
 
 ---

@@ -51,15 +51,15 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 ## DEC-005 — Conservation de `smoking_history = "No Info"` comme catégorie à part entière
 - **Date** : 2026-12-20
 - **Statut** : Adoptée
-- **Constats** : La modalité `"No Info"` représente 35 816 lignes (35,8 % du dataset brut).
+- **Constats** : Après déduplication (`96 146` lignes uniques), la modalité `"No Info"` représente `32 887` lignes (`34,2 %` du jeu nettoyé).
 - **Alternatives considérées** :
-  1. Supprimer les lignes `"No Info"` (perte de 35,8 % des données).
+  1. Supprimer les lignes `"No Info"` (perte de `34,2 %` des données).
   2. Imputer par le mode (`"never"`), au risque de fausser la réalité clinique.
   3. Conserver `"No Info"` comme modalité explicite dans l'encodage One-Hot.
 - **Décision** : Conserver `"No Info"` comme catégorie à part entière (et comparer l'impact en expérimentation si pertinent).
 - **Justification** :
   - Préserve l'intégralité des autres variables médicales (`HbA1c_level`, `blood_glucose_level`, `age`, `bmi`).
-  - L'audit empirique confirme un mécanisme **MNAR (*Missing Not At Random*)** : la modalité `"No Info"` présente la moyenne d'âge la plus basse (`33.54` ans, médiane `30.0` ans), **36,7 % de mineurs (`< 18` ans)** (contre 9,7 % pour `"never"` et 0,3 % pour `"former"`), et le taux de diabète le plus faible (`4,1 %` contre `9,5 %` pour `"never"` et `17,0 %` pour `"former"`). L'absence d'information porte donc un réel signal démographique et clinique.
+  - L'audit empirique sur les données dédupliquées confirme un mécanisme **MNAR (*Missing Not At Random*)** : la modalité `"No Info"` présente la moyenne d'âge la plus basse (`32,63` ans), **`38,4 %` de mineurs (`< 18` ans)** (contre `9,8 %` pour `"never"` et `0,3 %` pour `"former"`), et le taux de diabète le plus faible (`4,4 %` contre `9,7 %` pour `"never"` et `17,1 %` pour `"former"`). L'absence d'information porte donc un réel signal démographique et clinique.
   - **Validation expérimentale (`MLP-M (64, 32)` sur Validation)** : conserver `"No Info"` obtient `PR-AUC = 0.8707` (vs `0.8691` si imputé par `"never"`). Sur le sous-ensemble commun hors `"No Info"` ($n = 9\,475$), le modèle entraîné avec `"No Info"` surpasse aussi le modèle entraîné sans (`PR-AUC = 0.8781`, `F1 = 0.7991` vs `0.8765`, `0.7968`).
 
 ---
