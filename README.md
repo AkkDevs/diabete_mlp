@@ -11,7 +11,7 @@ Projet 5 (Analyse des données massives) : chaîne complète de prédiction sur 
 - `app/streamlit_app.py` : interface web Streamlit consommant l'API en HTTP.
 - `tests/` & `pyproject.toml` : suite de tests (`pytest`) et vérification de typage strict (`mypy --strict`).
 - `Dockerfile`, `.dockerignore` & `requirements-api.txt` : conteneurisation sobre de l'API (CPU-only).
-- Documentation : [AGENTS.md](AGENTS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUDIT.md](docs/AUDIT.md), [docs/REVISION_QA.md](docs/REVISION_QA.md).
+- Documentation : [AGENTS.md](AGENTS.md), [docs/CODE_REFERENCE.md](docs/CODE_REFERENCE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUDIT.md](docs/AUDIT.md), [docs/REVISION_QA.md](docs/REVISION_QA.md).
 
 ## Reproduire l'entraînement et l'évaluation
 1. Copier le fichier d'environnement (obligatoire, mode *fail-fast*) :
