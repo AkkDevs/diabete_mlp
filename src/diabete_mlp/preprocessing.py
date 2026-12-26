@@ -1,26 +1,25 @@
-"""Chargement sobre, déduplication déterministe, split stratifié et prétraitement pur."""
+"""Chargement validé, déduplication déterministe, split stratifié et prétraitement pur."""
 
 from collections.abc import Sequence
 import csv
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
 
 from diabete_mlp.config import ProjectConfig
 from diabete_mlp.schema import (
-    BINARY_FEATURES,
+    ENGINEERED_FEATURE_NAMES,
     GENDER_CATEGORIES,
-    NUMERIC_FEATURES,
+    PATIENT_INPUT_ADAPTER,
     SMOKING_CATEGORIES,
     TARGET_COLUMN,
     BinaryFlag,
-    Gender,
     PatientInput,
-    SmokingHistory,
+    parse_binary_flag,
 )
 
 type LabeledRecord = tuple[PatientInput, BinaryFlag]
@@ -29,12 +28,10 @@ type Int64Vector = NDArray[np.int64]
 
 
 class PreprocessorStateDict(TypedDict):
-    """Schéma JSON typé des paramètres de prétraitement."""
+    """Schéma JSON typé des paramètres appris sur le Train et de l'ordre des variables."""
 
     numeric_means: list[float]
     numeric_stds: list[float]
-    gender_categories: list[Gender]
-    smoking_categories: list[SmokingHistory]
     feature_names: list[str]
 
 
@@ -44,17 +41,13 @@ class PreprocessorState:
 
     numeric_means: tuple[float, ...]
     numeric_stds: tuple[float, ...]
-    gender_categories: tuple[Gender, ...]
-    smoking_categories: tuple[SmokingHistory, ...]
-    feature_names: tuple[str, ...]
+    feature_names: tuple[str, ...] = ENGINEERED_FEATURE_NAMES
 
     def to_json(self, path: Path) -> None:
         """Sauvegarde les paramètres en JSON lisible et indépendant des versions."""
         payload: PreprocessorStateDict = {
             "numeric_means": list(self.numeric_means),
             "numeric_stds": list(self.numeric_stds),
-            "gender_categories": list(self.gender_categories),
-            "smoking_categories": list(self.smoking_categories),
             "feature_names": list(self.feature_names),
         }
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -64,12 +57,13 @@ class PreprocessorState:
     def from_json(cls, path: Path) -> "PreprocessorState":
         """Recharge un état de prétraitement depuis JSON."""
         raw: PreprocessorStateDict = json.loads(path.read_text(encoding="utf-8"))
+        feature_names = tuple(str(v) for v in raw["feature_names"])
+        if feature_names != ENGINEERED_FEATURE_NAMES:
+            raise ValueError("L'ordre des variables du JSON ne correspond pas au schéma attendu.")
         return cls(
             numeric_means=tuple(float(v) for v in raw["numeric_means"]),
             numeric_stds=tuple(float(v) for v in raw["numeric_stds"]),
-            gender_categories=tuple(raw["gender_categories"]),
-            smoking_categories=tuple(raw["smoking_categories"]),
-            feature_names=tuple(str(v) for v in raw["feature_names"]),
+            feature_names=feature_names,
         )
 
 
@@ -87,22 +81,24 @@ class DatasetSplits:
 
 
 def _parse_row(row: dict[str, str]) -> LabeledRecord:
-    patient = PatientInput(
-        gender=cast(Gender, row["gender"]),
-        age=float(row["age"]),
-        hypertension=cast(BinaryFlag, int(row["hypertension"])),
-        heart_disease=cast(BinaryFlag, int(row["heart_disease"])),
-        smoking_history=cast(SmokingHistory, row["smoking_history"]),
-        bmi=float(row["bmi"]),
-        HbA1c_level=float(row["HbA1c_level"]),
-        blood_glucose_level=float(row["blood_glucose_level"]),
+    patient = PATIENT_INPUT_ADAPTER.validate_python(
+        {
+            "gender": row["gender"],
+            "age": float(row["age"]),
+            "hypertension": int(row["hypertension"]),
+            "heart_disease": int(row["heart_disease"]),
+            "smoking_history": row["smoking_history"],
+            "bmi": float(row["bmi"]),
+            "HbA1c_level": float(row["HbA1c_level"]),
+            "blood_glucose_level": float(row["blood_glucose_level"]),
+        }
     )
-    target = cast(BinaryFlag, int(row[TARGET_COLUMN]))
+    target = parse_binary_flag(int(row[TARGET_COLUMN]))
     return patient, target
 
 
 def load_unique_records(csv_path: Path) -> tuple[LabeledRecord, ...]:
-    """Charge le CSV en streaming et déduplique de façon déterministe."""
+    """Charge le CSV en streaming avec validation stricte et déduplication déterministe."""
     with csv_path.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         return tuple(dict.fromkeys(_parse_row(row) for row in reader))
@@ -162,30 +158,45 @@ def _unpack_records(
     return inputs, targets
 
 
-def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
-    """Calcule moyennes et écarts-types uniquement sur le jeu d'entraînement."""
-    if not train_inputs:
-        raise ValueError("Le jeu d'entraînement ne peut pas être vide.")
-    numeric = _extract_numeric_matrix(train_inputs)
+def _fit_from_numeric(numeric: Float32Matrix) -> PreprocessorState:
     means = np.asarray(np.mean(numeric, axis=0, dtype=np.float64), dtype=np.float64)
     stds = np.asarray(np.std(numeric, axis=0, dtype=np.float64), dtype=np.float64)
     if np.any(stds == 0.0):
         raise ValueError("Écart-type nul détecté dans les variables numériques d'entraînement.")
-
-    feature_names = (
-        *NUMERIC_FEATURES,
-        *BINARY_FEATURES,
-        *(f"gender_{cat}" for cat in GENDER_CATEGORIES),
-        *(f"smoking_{cat}" for cat in SMOKING_CATEGORIES),
-    )
-
     return PreprocessorState(
         numeric_means=tuple(float(m) for m in means),
         numeric_stds=tuple(float(s) for s in stds),
-        gender_categories=GENDER_CATEGORIES,
-        smoking_categories=SMOKING_CATEGORIES,
-        feature_names=feature_names,
     )
+
+
+def _transform_with_numeric(
+    inputs: Sequence[PatientInput],
+    numeric: Float32Matrix,
+    state: PreprocessorState,
+) -> Float32Matrix:
+    means = np.asarray(state.numeric_means, dtype=np.float32)
+    stds = np.asarray(state.numeric_stds, dtype=np.float32)
+    scaled_numeric = (numeric - means) / stds
+
+    binary = np.asarray(
+        [[p.hypertension, p.heart_disease] for p in inputs],
+        dtype=np.float32,
+    )
+    gender_ohe = _one_hot_encode([p.gender for p in inputs], GENDER_CATEGORIES)
+    smoking_ohe = _one_hot_encode([p.smoking_history for p in inputs], SMOKING_CATEGORIES)
+
+    matrix = np.hstack((scaled_numeric, binary, gender_ohe, smoking_ohe)).astype(
+        np.float32, copy=False
+    )
+    matrix.setflags(write=False)
+    return matrix
+
+
+def fit_preprocessor(train_inputs: Sequence[PatientInput]) -> PreprocessorState:
+    """Calcule moyennes et écarts-types uniquement sur le jeu d'entraînement."""
+    if not train_inputs:
+        raise ValueError("Le jeu d'entraînement ne peut pas être vide.")
+    return _fit_from_numeric(_extract_numeric_matrix(train_inputs))
 
 
 def transform_inputs(
@@ -195,23 +206,7 @@ def transform_inputs(
     """Transforme des observations brutes en matrice float32 prête pour PyTorch."""
     if not inputs:
         raise ValueError("Aucune observation patient fournie à transform_inputs.")
-    numeric = _extract_numeric_matrix(inputs)
-    means = np.asarray(state.numeric_means, dtype=np.float32)
-    stds = np.asarray(state.numeric_stds, dtype=np.float32)
-    scaled_numeric = (numeric - means) / stds
-
-    binary = np.asarray(
-        [[p.hypertension, p.heart_disease] for p in inputs],
-        dtype=np.float32,
-    )
-    gender_ohe = _one_hot_encode([p.gender for p in inputs], state.gender_categories)
-    smoking_ohe = _one_hot_encode([p.smoking_history for p in inputs], state.smoking_categories)
-
-    matrix = np.hstack((scaled_numeric, binary, gender_ohe, smoking_ohe)).astype(
-        np.float32, copy=False
-    )
-    matrix.setflags(write=False)
-    return matrix
+    return _transform_with_numeric(inputs, _extract_numeric_matrix(inputs), state)
 
 
 def prepare_datasets(config: ProjectConfig) -> DatasetSplits:
@@ -223,10 +218,13 @@ def prepare_datasets(config: ProjectConfig) -> DatasetSplits:
     val_inputs, y_val = _unpack_records(val_rec)
     test_inputs, y_test = _unpack_records(test_rec)
 
-    state = fit_preprocessor(train_inputs)
+    if not train_inputs:
+        raise ValueError("Le jeu d'entraînement ne peut pas être vide.")
+    train_numeric = _extract_numeric_matrix(train_inputs)
+    state = _fit_from_numeric(train_numeric)
 
     return DatasetSplits(
-        x_train=transform_inputs(train_inputs, state),
+        x_train=_transform_with_numeric(train_inputs, train_numeric, state),
         y_train=y_train,
         x_val=transform_inputs(val_inputs, state),
         y_val=y_val,

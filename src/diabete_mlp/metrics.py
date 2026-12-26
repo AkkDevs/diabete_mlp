@@ -44,9 +44,9 @@ def compute_pr_auc(y_true: Int64Array, y_probs: Float32Array) -> float:
 def compute_binary_metrics(
     y_true: Int64Array,
     y_probs: Float32Array,
-    threshold: float = 0.5,
+    threshold: float,
 ) -> BinaryMetrics:
-    """Calcule les métriques de classification binaire pour un seuil donné."""
+    """Calcule les métriques de classification binaire pour un seuil explicite."""
     y_pred = (y_probs >= threshold).astype(np.int64)
     tn, fp, fn, tp = (int(v) for v in confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel())
 

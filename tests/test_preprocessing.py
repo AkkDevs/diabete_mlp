@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+from pydantic import ValidationError
 import pytest
 
 from diabete_mlp.preprocessing import (
@@ -31,6 +32,21 @@ def test_load_unique_records_deduplicates_deterministically(tmp_path: Path) -> N
     assert len(records) == 2
     assert records[0][0].gender == "Female"
     assert records[1][1] == 1
+
+
+def test_load_unique_records_rejects_corrupted_csv_row(tmp_path: Path) -> None:
+    csv_file = tmp_path / "bad.csv"
+    csv_file.write_text(
+        "\n".join(
+            (
+                "gender,age,hypertension,heart_disease,smoking_history,bmi,HbA1c_level,blood_glucose_level,diabetes",
+                "Unknown,50.0,0,0,never,25.0,5.5,120,0",
+            )
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        load_unique_records(csv_file)
 
 
 def test_fit_preprocessor_fails_on_zero_std() -> None:

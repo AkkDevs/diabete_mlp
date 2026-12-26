@@ -11,6 +11,8 @@ from numpy.typing import NDArray
 import torch
 from torch import Tensor, nn
 
+from diabete_mlp.schema import ENGINEERED_FEATURE_NAMES
+
 type ActivationName = Literal["relu", "leaky_relu"]
 
 
@@ -25,7 +27,7 @@ class MLPConfigDict(TypedDict):
 
 
 class ModelMetadataDict(TypedDict):
-    """Schéma JSON typé des métadonnées du modèle sauvegardé."""
+    """Schéma JSON typé des métadonnées du modèle sauvegardé (source unique du seuil)."""
 
     mlp_config: MLPConfigDict
     threshold: float
@@ -33,15 +35,17 @@ class ModelMetadataDict(TypedDict):
 
 @dataclass(frozen=True, slots=True)
 class MLPConfig:
-    """Configuration immuable de l'architecture du MLP."""
+    """Configuration immuable et explicite de l'architecture du MLP."""
 
-    input_dim: int = 15
-    hidden_dims: tuple[int, ...] = (64, 32)
-    activation: ActivationName = "relu"
-    dropout: float = 0.2
+    hidden_dims: tuple[int, ...]
+    activation: ActivationName
+    dropout: float
+    input_dim: int = len(ENGINEERED_FEATURE_NAMES)
     use_batch_norm: bool = False
 
     def __post_init__(self) -> None:
+        if self.input_dim <= 0:
+            raise ValueError("input_dim doit être > 0.")
         if not self.hidden_dims or any(d <= 0 for d in self.hidden_dims):
             raise ValueError("hidden_dims doit contenir au moins une couche cachée > 0.")
         if not 0.0 <= self.dropout < 1.0:
@@ -129,16 +133,23 @@ def count_parameters(model: nn.Module) -> int:
     return sum(param.numel() for param in model.parameters() if param.requires_grad)
 
 
+def _as_cpu_tensor(features: NDArray[np.float32]) -> Tensor:
+    """Convertit en Tensor float32 sans copie superflue si le tableau est déjà modifiable."""
+    if features.flags.writeable and features.dtype == np.float32 and features.flags.c_contiguous:
+        return torch.from_numpy(features)
+    return torch.from_numpy(np.array(features, dtype=np.float32, copy=True))
+
+
 def predict_probabilities(
     model: DiabetesMLP,
     features: NDArray[np.float32],
 ) -> NDArray[np.float32]:
     """Inférence pure (sans gradient ni Dropout) via torch.sigmoid natif."""
     model.eval()
-    tensor_x = torch.from_numpy(np.array(features, dtype=np.float32, copy=True))
+    tensor_x = _as_cpu_tensor(features)
     with torch.inference_mode():
-        probs = torch.sigmoid(model(tensor_x))
-    return probs.cpu().numpy().astype(np.float32, copy=False)
+        probs: NDArray[np.float32] = torch.sigmoid(model(tensor_x)).numpy()
+    return probs
 
 
 def save_model_artifacts(

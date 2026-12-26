@@ -170,17 +170,16 @@ def plot_confusion_matrix(metrics: BinaryMetrics, title: str = "Matrice de confu
 
 def plot_permutation_importance(
     importances: Sequence[tuple[str, float]],
-    top_n: int = 10,
 ) -> tuple[Figure, Axes]:
-    """Affiche les variables les plus influentes par baisse de PR-AUC."""
-    top = tuple(reversed(importances[:top_n]))
-    names = [name for name, _ in top]
-    scores = [score for _, score in top]
+    """Affiche les variables métier classées par baisse moyenne de PR-AUC."""
+    ordered = tuple(reversed(importances))
+    names = [name for name, _ in ordered]
+    scores = [score for _, score in ordered]
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
     ax.barh(names, scores, color="#4C78A8")
     ax.set_xlabel("Baisse moyenne de PR-AUC après permutation")
-    ax.set_title(f"Top {len(top)} variables par importance de permutation (Validation)")
+    ax.set_title("Importance des variables par permutation groupée (Validation)")
     ax.grid(axis="x", alpha=0.25)
     fig.tight_layout()
     return fig, ax

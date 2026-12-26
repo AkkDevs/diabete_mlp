@@ -23,7 +23,6 @@ class InterpretationDict(TypedDict):
     """Schéma JSON typé des métadonnées d'interprétation."""
 
     target_labels: dict[str, str]
-    decision_threshold: float
     test_metrics: dict[str, float]
     permutation_importances: list[tuple[str, float]]
 
@@ -33,7 +32,6 @@ class InterpretationMetadata:
     """Informations immuables sauvegardées pour interpréter les prédictions en production."""
 
     target_labels: Mapping[str, str]
-    decision_threshold: float
     test_metrics: Mapping[str, float]
     permutation_importances: tuple[tuple[str, float], ...]
 
@@ -41,7 +39,6 @@ class InterpretationMetadata:
         """Sauvegarde les métadonnées d'interprétation en JSON."""
         payload: InterpretationDict = {
             "target_labels": dict(self.target_labels),
-            "decision_threshold": float(self.decision_threshold),
             "test_metrics": {k: float(v) for k, v in self.test_metrics.items()},
             "permutation_importances": [
                 (name, float(score)) for name, score in self.permutation_importances
@@ -56,7 +53,6 @@ class InterpretationMetadata:
         raw: InterpretationDict = json.loads(path.read_text(encoding="utf-8"))
         return cls(
             target_labels=MappingProxyType({str(k): str(v) for k, v in raw["target_labels"].items()}),
-            decision_threshold=float(raw["decision_threshold"]),
             test_metrics=MappingProxyType({str(k): float(v) for k, v in raw["test_metrics"].items()}),
             permutation_importances=tuple(
                 (str(item[0]), float(item[1])) for item in raw["permutation_importances"]
@@ -143,7 +139,6 @@ def compute_grouped_permutation_importance(
 
 
 def build_interpretation_metadata(
-    decision_threshold: float,
     test_metrics: "BinaryMetrics",
     permutation_importances: tuple[tuple[str, float], ...],
 ) -> InterpretationMetadata:
@@ -153,7 +148,6 @@ def build_interpretation_metadata(
     )
     return InterpretationMetadata(
         target_labels=MappingProxyType({"0": "Non diabétique", "1": "Diabétique"}),
-        decision_threshold=float(decision_threshold),
         test_metrics=metrics_dict,
         permutation_importances=permutation_importances,
     )

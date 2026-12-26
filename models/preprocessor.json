@@ -11,19 +11,6 @@
     1.0738274727756447,
     40.914781981316864
   ],
-  "gender_categories": [
-    "Female",
-    "Male",
-    "Other"
-  ],
-  "smoking_categories": [
-    "No Info",
-    "never",
-    "former",
-    "current",
-    "not current",
-    "ever"
-  ],
   "feature_names": [
     "age",
     "bmi",

@@ -10,7 +10,7 @@ Projet 5 (Analyse des données massives) : chaîne complète de prédiction sur 
 - `api/main.py` : API ASGI (`Starlette` + `Uvicorn` + `Pydantic`).
 - `app/streamlit_app.py` : interface web Streamlit consommant l'API en HTTP.
 - `tests/` & `pyproject.toml` : suite de tests (`pytest`) et vérification de typage strict (`mypy --strict`).
-- `Dockerfile` & `requirements-api.txt` : conteneurisation sobre de l'API (CPU-only).
+- `Dockerfile`, `.dockerignore` & `requirements-api.txt` : conteneurisation sobre de l'API (CPU-only).
 - Documentation : [AGENTS.md](AGENTS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUDIT.md](docs/AUDIT.md), [docs/REVISION_QA.md](docs/REVISION_QA.md).
 
 ## Reproduire l'entraînement et l'évaluation

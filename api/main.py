@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -17,35 +17,7 @@ from diabete_mlp.interpretation import (
 )
 from diabete_mlp.model import DiabetesMLP, load_model_artifacts, predict_probabilities
 from diabete_mlp.preprocessing import PreprocessorState, transform_inputs
-from diabete_mlp.schema import CLINICAL_BOUNDS, BinaryFlag, Gender, PatientInput, SmokingHistory
-
-
-class PredictRequest(BaseModel):
-    """Contrat d'entrée validé par Pydantic (null-safe et bornes cliniques)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    gender: Gender
-    age: float = Field(ge=CLINICAL_BOUNDS.age_min, le=CLINICAL_BOUNDS.age_max)
-    hypertension: BinaryFlag
-    heart_disease: BinaryFlag
-    smoking_history: SmokingHistory
-    bmi: float = Field(ge=CLINICAL_BOUNDS.bmi_min, le=CLINICAL_BOUNDS.bmi_max)
-    HbA1c_level: float = Field(ge=CLINICAL_BOUNDS.hba1c_min, le=CLINICAL_BOUNDS.hba1c_max)
-    blood_glucose_level: float = Field(ge=CLINICAL_BOUNDS.glucose_min, le=CLINICAL_BOUNDS.glucose_max)
-
-    def to_patient_input(self) -> PatientInput:
-        """Convertit la requête validée en objet métier immuable."""
-        return PatientInput(
-            gender=self.gender,
-            age=self.age,
-            hypertension=self.hypertension,
-            heart_disease=self.heart_disease,
-            smoking_history=self.smoking_history,
-            bmi=self.bmi,
-            HbA1c_level=self.HbA1c_level,
-            blood_glucose_level=self.blood_glucose_level,
-        )
+from diabete_mlp.schema import PATIENT_INPUT_ADAPTER, BinaryFlag
 
 
 class ZScoreItem(BaseModel):
@@ -113,17 +85,16 @@ async def health(request: Request) -> JSONResponse:
 
 
 async def predict(request: Request) -> JSONResponse:
-    """Valide le JSON patient, exécute le prétraitement et retourne la prédiction."""
+    """Valide le JSON patient via PatientInput, prétraite et retourne la prédiction."""
     try:
         payload = await request.json()
-        req = PredictRequest.model_validate(payload)
+        patient = PATIENT_INPUT_ADAPTER.validate_python(payload)
     except ValidationError as exc:
         return JSONResponse({"detail": exc.errors()}, status_code=422)
     except ValueError:
         return JSONResponse({"detail": "Corps JSON invalide."}, status_code=400)
 
     bundle: ModelBundle = request.app.state.bundle
-    patient = req.to_patient_input()
     features = transform_inputs((patient,), bundle.preprocessor)
     prob = float(predict_probabilities(bundle.model, features)[0])
 

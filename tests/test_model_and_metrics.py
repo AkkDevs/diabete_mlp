@@ -18,9 +18,9 @@ from diabete_mlp.model import (
 
 def test_mlp_config_validation() -> None:
     with pytest.raises(ValueError):
-        MLPConfig(hidden_dims=())
+        MLPConfig(hidden_dims=(), activation="relu", dropout=0.1)
     with pytest.raises(ValueError):
-        MLPConfig(dropout=1.0)
+        MLPConfig(hidden_dims=(16,), activation="relu", dropout=1.0)
 
 
 def test_model_save_load_preserves_predictions(tmp_path: Path) -> None:

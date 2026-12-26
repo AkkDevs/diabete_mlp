@@ -242,3 +242,16 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Ajouter une suite de `11` tests (`tests/`, `pytest`) et activer `mypy --strict` via `pyproject.toml` (`0` erreur sur les `15` fichiers sources).
 - **Justification** : Garantit l'absence de dérive entre notebook, API et interface web, tout en verrouillant la fiabilité logicielle par vérification automatisée.
 
+---
+
+## DEC-020 — Élimination des éléments superflus et contreproductifs
+- **Date** : 2026-12-26
+- **Statut** : Adoptée
+- **Décision** :
+  - **Isolation stricte du jeu de Test** : retirer `test_metrics` de `train_mlp` / `TrainingResult` et extraire `evaluate_mlp_on_test(...)` afin que le jeu de Test ne soit évalué qu'**une seule fois** sur le modèle final retenu (et non à chaque essai intermédiaire).
+  - **Contrat unique validé au runtime** : enrichir `PatientInput` (`schema.py`) avec `Annotated[..., Field(...)]` et `TypeAdapter(PatientInput)`, supprimant la classe dupliquée `PredictRequest` dans `api/main.py` ainsi que les `typing.cast` non vérifiés lors du parsing CSV dans `preprocessing.py`.
+  - **Source unique de vérité** : conserver le seuil $\tau$ uniquement dans `model_meta.json` (retiré d'`interpretation.json`), et retirer les catégories constantes `gender_categories` / `smoking_categories` de `preprocessor.json`.
+  - **Suppression du code mort et des redondances** : retrait de `pos_weight` (`train.py`), de `scipy` (`requirements.txt`), du double entraînement `LogisticRegression` dans le notebook, des défauts obsolètes de `MLPConfig` / `compute_binary_metrics`, des copies mémoire inutiles (`_as_cpu_tensor`, `_fit_from_numeric`), et ajout de `.dockerignore` pour exclure `__pycache__` de l'image Docker.
+  - **Réordonnancement du notebook (`Étape 4.3`)** : déplacement de la vérification expérimentale `"No Info"` après la sélection de l'architecture (exécutée avec `MLP-S (32, 16) LeakyReLU, dropout=0.05` : `PR-AUC = 0.8714`, `F1 = 0.8000` vs `0.8694`/`0.7965` si imputé par `"never"`, et `0.8779`/`0.8013` vs `0.8765`/`0.7965` hors `"No Info"`).
+- **Justification** : Aligne rigoureusement l'implémentation sur le protocole scientifique (zéro évaluation prématurée du Test) et élimine toute duplication d'état ou de contrat.
+

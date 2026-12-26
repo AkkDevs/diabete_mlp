@@ -1,0 +1,27 @@
+# Bytecode & caches locaux
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Git, IDE & env local
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+.env
+.env.example
+
+# Hors périmètre de l'image API d'inférence
+data/
+notebooks/
+docs/
+tests/
+app/
+README.md
+AGENTS.md
+pyproject.toml
+requirements.txt

@@ -1,7 +1,9 @@
-"""Contrat de données immuable, bornes cliniques et typage fort des variables."""
+"""Contrat de données immuable, bornes cliniques et validation runtime via Pydantic."""
 
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
+
+from pydantic import ConfigDict, Field, TypeAdapter, with_config
 
 type Gender = Literal["Female", "Male", "Other"]
 type SmokingHistory = Literal[
@@ -36,10 +38,17 @@ SMOKING_CATEGORIES: Final[tuple[SmokingHistory, ...]] = (
     "ever",
 )
 
+ENGINEERED_FEATURE_NAMES: Final[tuple[str, ...]] = (
+    *NUMERIC_FEATURES,
+    *BINARY_FEATURES,
+    *(f"gender_{cat}" for cat in GENDER_CATEGORIES),
+    *(f"smoking_{cat}" for cat in SMOKING_CATEGORIES),
+)
+
 
 @dataclass(frozen=True, slots=True)
 class ClinicalBounds:
-    """Bornes cliniques partagées entre la validation API et l'interface Streamlit."""
+    """Bornes cliniques partagées entre le parsing CSV, l'API et Streamlit."""
 
     age_min: float = 0.08
     age_max: float = 120.0
@@ -54,15 +63,31 @@ class ClinicalBounds:
 CLINICAL_BOUNDS: Final[ClinicalBounds] = ClinicalBounds()
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True, slots=True)
 class PatientInput:
-    """Observation patient brute et immuable, partagée entre notebook et API."""
+    """Observation patient brute, validée et immuable (partagée entre CSV, notebook et API)."""
 
     gender: Gender
-    age: float
+    age: Annotated[float, Field(ge=CLINICAL_BOUNDS.age_min, le=CLINICAL_BOUNDS.age_max)]
     hypertension: BinaryFlag
     heart_disease: BinaryFlag
     smoking_history: SmokingHistory
-    bmi: float
-    HbA1c_level: float
-    blood_glucose_level: float
+    bmi: Annotated[float, Field(ge=CLINICAL_BOUNDS.bmi_min, le=CLINICAL_BOUNDS.bmi_max)]
+    HbA1c_level: Annotated[float, Field(ge=CLINICAL_BOUNDS.hba1c_min, le=CLINICAL_BOUNDS.hba1c_max)]
+    blood_glucose_level: Annotated[
+        float,
+        Field(ge=CLINICAL_BOUNDS.glucose_min, le=CLINICAL_BOUNDS.glucose_max),
+    ]
+
+
+PATIENT_INPUT_ADAPTER: Final[TypeAdapter[PatientInput]] = TypeAdapter(PatientInput)
+
+
+def parse_binary_flag(value: int) -> BinaryFlag:
+    """Valide strictement un indicateur binaire (0 ou 1)."""
+    if value == 0:
+        return 0
+    if value == 1:
+        return 1
+    raise ValueError(f"Indicateur binaire attendu (0 ou 1), reçu {value}.")

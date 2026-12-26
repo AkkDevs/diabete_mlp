@@ -1,4 +1,4 @@
-"""Entraînement vectorisé du MLP PyTorch (Early Stopping, courbes) et baseline linéaire."""
+"""Entraînement vectorisé du MLP PyTorch (Validation seule), évaluation Test et baseline."""
 
 import copy
 from dataclasses import dataclass
@@ -30,7 +30,6 @@ class TrainingConfig:
     weight_decay: float
     patience: int
     min_recall_for_threshold: float
-    pos_weight: float | None = None
 
     def __post_init__(self) -> None:
         if self.batch_size <= 0 or self.max_epochs <= 0 or self.patience <= 0:
@@ -43,7 +42,6 @@ class TrainingConfig:
         cls,
         config: ProjectConfig,
         *,
-        pos_weight: float | None = None,
         max_epochs: int | None = None,
         patience: int | None = None,
     ) -> "TrainingConfig":
@@ -55,13 +53,12 @@ class TrainingConfig:
             weight_decay=config.weight_decay,
             patience=config.patience if patience is None else patience,
             min_recall_for_threshold=config.min_recall,
-            pos_weight=pos_weight,
         )
 
 
 @dataclass(frozen=True, slots=True)
 class TrainingResult:
-    """Résultat complet et immuable d'un entraînement MLP."""
+    """Résultat d'un entraînement MLP évalué strictement sur la Validation."""
 
     model: DiabetesMLP
     best_epoch: int
@@ -70,7 +67,6 @@ class TrainingResult:
     val_losses: tuple[float, ...]
     val_pr_aucs: tuple[float, ...]
     val_metrics: BinaryMetrics
-    test_metrics: BinaryMetrics
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,29 +75,13 @@ class BaselineResult:
 
     optimal_threshold: float
     val_metrics: BinaryMetrics
+    test_probs: NDArray[np.float32]
     test_metrics: BinaryMetrics
 
 
 def _to_writable_float_tensor(array: NDArray[np.float32] | NDArray[np.int64]) -> Tensor:
     """Crée un tenseur float32 contigu sans muter le tableau source en lecture seule."""
     return torch.from_numpy(np.array(array, dtype=np.float32, copy=True))
-
-
-def _evaluate_val_and_test(
-    splits: DatasetSplits,
-    val_probs: NDArray[np.float32],
-    test_probs: NDArray[np.float32],
-    min_recall: float,
-) -> tuple[float, BinaryMetrics, BinaryMetrics]:
-    """Calibre le seuil sur la Validation puis évalue Validation et Test."""
-    optimal_threshold = find_optimal_threshold(
-        splits.y_val,
-        val_probs,
-        min_recall=min_recall,
-    )
-    val_metrics = compute_binary_metrics(splits.y_val, val_probs, threshold=optimal_threshold)
-    test_metrics = compute_binary_metrics(splits.y_test, test_probs, threshold=optimal_threshold)
-    return optimal_threshold, val_metrics, test_metrics
 
 
 def _evaluate_epoch_val(
@@ -116,7 +96,7 @@ def _evaluate_epoch_val(
     with torch.inference_mode():
         val_logits = model(x_val_t)
         val_loss = float(criterion(val_logits, y_val_t).item())
-        val_probs = torch.sigmoid(val_logits).cpu().numpy().astype(np.float32, copy=False)
+        val_probs: NDArray[np.float32] = torch.sigmoid(val_logits).numpy()
     return val_loss, compute_pr_auc(y_val_np, val_probs)
 
 
@@ -126,7 +106,7 @@ def train_mlp(
     train_config: TrainingConfig,
     random_state: int,
 ) -> TrainingResult:
-    """Entraîne un DiabetesMLP sur CPU par batching vectorisé et Early Stopping."""
+    """Entraîne un DiabetesMLP sur CPU (Early Stopping sur Validation, sans toucher au Test)."""
     torch.manual_seed(random_state)
 
     x_train_t = _to_writable_float_tensor(splits.x_train)
@@ -139,12 +119,7 @@ def train_mlp(
     generator = torch.Generator().manual_seed(random_state)
 
     model = DiabetesMLP(mlp_config)
-    pos_weight_tensor = (
-        torch.tensor([train_config.pos_weight], dtype=torch.float32)
-        if train_config.pos_weight is not None
-        else None
-    )
-    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight_tensor)
+    criterion = nn.BCEWithLogitsLoss()
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=train_config.learning_rate,
@@ -200,12 +175,13 @@ def train_mlp(
     model.load_state_dict(best_state)
     model.eval()
 
-    optimal_threshold, val_metrics, test_metrics = _evaluate_val_and_test(
-        splits,
-        predict_probabilities(model, splits.x_val),
-        predict_probabilities(model, splits.x_test),
-        train_config.min_recall_for_threshold,
+    val_probs = predict_probabilities(model, splits.x_val)
+    optimal_threshold = find_optimal_threshold(
+        splits.y_val,
+        val_probs,
+        min_recall=train_config.min_recall_for_threshold,
     )
+    val_metrics = compute_binary_metrics(splits.y_val, val_probs, threshold=optimal_threshold)
 
     return TrainingResult(
         model=model,
@@ -215,8 +191,18 @@ def train_mlp(
         val_losses=tuple(val_losses),
         val_pr_aucs=tuple(val_pr_aucs),
         val_metrics=val_metrics,
-        test_metrics=test_metrics,
     )
+
+
+def evaluate_mlp_on_test(
+    model: DiabetesMLP,
+    splits: DatasetSplits,
+    threshold: float,
+) -> tuple[NDArray[np.float32], BinaryMetrics]:
+    """Évaluation finale unique du modèle retenu sur le jeu de Test."""
+    test_probs = predict_probabilities(model, splits.x_test)
+    test_probs.setflags(write=False)
+    return test_probs, compute_binary_metrics(splits.y_test, test_probs, threshold=threshold)
 
 
 def train_logistic_baseline(
@@ -228,14 +214,25 @@ def train_logistic_baseline(
     clf = LogisticRegression(max_iter=1000, random_state=random_state)
     clf.fit(splits.x_train, splits.y_train)
 
-    val_probs = clf.predict_proba(splits.x_val)[:, 1].astype(np.float32)
-    test_probs = clf.predict_proba(splits.x_test)[:, 1].astype(np.float32)
-    optimal_threshold, val_metrics, test_metrics = _evaluate_val_and_test(
-        splits, val_probs, test_probs, min_recall_for_threshold
+    val_probs: NDArray[np.float32] = np.asarray(
+        clf.predict_proba(splits.x_val)[:, 1], dtype=np.float32
     )
+    optimal_threshold = find_optimal_threshold(
+        splits.y_val,
+        val_probs,
+        min_recall=min_recall_for_threshold,
+    )
+    val_metrics = compute_binary_metrics(splits.y_val, val_probs, threshold=optimal_threshold)
+
+    test_probs: NDArray[np.float32] = np.asarray(
+        clf.predict_proba(splits.x_test)[:, 1], dtype=np.float32
+    )
+    test_probs.setflags(write=False)
+    test_metrics = compute_binary_metrics(splits.y_test, test_probs, threshold=optimal_threshold)
 
     return BaselineResult(
         optimal_threshold=optimal_threshold,
         val_metrics=val_metrics,
+        test_probs=test_probs,
         test_metrics=test_metrics,
     )

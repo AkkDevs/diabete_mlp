@@ -12,8 +12,8 @@ flowchart TD
     FIT --> STATE["PreprocessorState immuable (JSON)"]
     STATE --> TRANS["transform_inputs — PatientInput vers matrice X (N, 15) float32"]
 
-    TRANS -->|"Entraînement / Évaluation"| DL["Batching vectorisé (torch.randperm, batch_size=256)"]
-    UI["Streamlit (ClientConfig) -> HTTP POST /predict -> API (APIConfig + Pydantic)"] -->|"PatientInput"| TRANS
+    TRANS -->|"Entraînement / Validation"| DL["Batching vectorisé (torch.randperm, batch_size=256)"]
+    UI["Streamlit (ClientConfig) -> HTTP POST /predict -> API (APIConfig + PATIENT_INPUT_ADAPTER)"] -->|"PatientInput"| TRANS
     TRANS -->|"Inférence unitaire (API)"| INF_IN["X (1, 15) float32"]
 
     subgraph PMC["Architecture DiabetesMLP — model.py (1 057 paramètres)"]
@@ -32,7 +32,7 @@ flowchart TD
     HEAD -->|"Logits z (256,) en Train"| LOSS["BCEWithLogitsLoss(z, y) -> loss.backward() -> AdamW.step()"]
     LOSS -->|"Chaque epoch"| ES["Early Stopping sur val_loss (restaure meilleurs poids)"]
     ES --> THR["find_optimal_threshold sur Val — metrics.py"]
-    THR --> SAVE["save_model_artifacts (state_dict .pt + JSON)"]
+    THR --> TEST["evaluate_mlp_on_test (1 seule fois) -> save_model_artifacts"]
 
     HEAD -->|"Logit z (1,) en Inférence"| PROB["torch.sigmoid(z) : probabilité p dans ]0, 1["]
     PROB --> DEC{"p >= seuil tau ?"}
@@ -41,8 +41,8 @@ flowchart TD
 ```
 
 ## Points clés de l'architecture
-- **Contrat & Bornes partagés** (`src/diabete_mlp/schema.py`, `src/diabete_mlp/preprocessing.py`) : `PatientInput` et `CLINICAL_BOUNDS` garantissent la même validation entre Streamlit et l'API, et `transform_inputs` garantit le même vecteur `(1, 15)` `float32` entre le notebook et l'API.
+- **Contrat & Bornes partagés** (`src/diabete_mlp/schema.py`, `src/diabete_mlp/preprocessing.py`) : `PatientInput` (`PATIENT_INPUT_ADAPTER`) et `CLINICAL_BOUNDS` valident à la fois le CSV, Streamlit et l'API ; `transform_inputs` garantit le même vecteur `(1, 15)` `float32` entre le notebook et l'API.
 - **Configurations découplées (fail-fast)** (`src/diabete_mlp/config.py`) : `APIConfig` (conteneur Docker), `ClientConfig` (Streamlit) et `ProjectConfig` (entraînement) chargent uniquement leurs variables `.env` obligatoires.
-- **Séparation Train / Inférence** (`src/diabete_mlp/train.py`, `src/diabete_mlp/model.py`) : `train_mlp` active `Dropout` et la rétropropagation (`loss.backward()`), tandis que `predict_probabilities` passe en `model.eval()` + `torch.inference_mode()`.
+- **Séparation Train / Validation / Test** (`src/diabete_mlp/train.py`, `src/diabete_mlp/model.py`) : `train_mlp` n'évalue que sur la Validation (`Early Stopping`), puis `evaluate_mlp_on_test` évalue le jeu de Test **une seule fois** sur le modèle final ; `predict_probabilities` passe en `model.eval()` + `torch.inference_mode()`.
 - **Évaluation, Visualisation & Interprétabilité** (`src/diabete_mlp/metrics.py`, `plots.py`, `interpretation.py`) : `ConfusionMatrixDisplay` / `PrecisionRecallDisplay` natifs, permutation groupée par variable métier, écarts Z-score et métadonnées `MappingProxyType` immuables.
-- **Déploiement & Qualité** (`api/main.py`, `app/streamlit_app.py`, `tests/`, `pyproject.toml`) : client Streamlit HTTP découplé de l'API ASGI, vérifié par `pytest` et `mypy --strict`.
+- **Déploiement & Qualité** (`api/main.py`, `app/streamlit_app.py`, `tests/`, `pyproject.toml`, `.dockerignore`) : client Streamlit HTTP découplé de l'API ASGI, vérifié par `pytest` (`12/12`) et `mypy --strict` (`0` erreur sur `15` fichiers).
