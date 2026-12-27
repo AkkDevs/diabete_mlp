@@ -1,0 +1,122 @@
+\section{Analyse des données et prétraitement}
+\label{sec:data}
+
+\subsection{Description du jeu de données}
+Le jeu de données étudié (\textit{Diabetes Prediction Dataset}~\cite{mustafa_kaggle}, publié sur Kaggle par Mohammed Mustafa sous l'identifiant \textit{iammustafatz} et présenté comme issu de dossiers médicaux électroniques) regroupe \textbf{100\,000 observations} brutes décrites par \textbf{8 variables explicatives} et une variable cible binaire indiquant le statut diabétique ($0$ : patient sain, $1$ : patient diabétique). Le Tableau~\ref{tab:variables} récapitule la nature et le codage retenu pour chaque attribut.
+
+\begin{table}[H]
+\centering
+\caption{Description des 8 variables explicatives et de la variable cible du jeu de données.}
+\label{tab:variables}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.8cm}p{2.2cm}X@{}}
+\toprule
+\textbf{Variable (nom d'origine)} & \textbf{Type} & \textbf{Description clinique et transformation retenue} \\
+\midrule
+Sexe (\textit{gender}) & Catégorielle & Sexe du patient (Femme, Homme, Autre) $\rightarrow$ encodage disjonctif complet (3 colonnes). \\
+Historique tabagique (\textit{smoking\_history}) & Catégorielle & Comportement tabagique (6 modalités incluant l'absence d'information) $\rightarrow$ encodage disjonctif complet (6 colonnes). \\
+Âge (\textit{age}) & Numérique & Âge en années $[0{,}08\,;\,100]$ $\rightarrow$ standardisation centrée-réduite. \\
+IMC (\textit{bmi}) & Numérique & Indice de masse corporelle $[10\,;\,95{,}69]$ $\rightarrow$ standardisation centrée-réduite. \\
+HbA1c (\textit{HbA1c\_level}) & Numérique & Taux d'hémoglobine glyquée (\%) $[3{,}5\,;\,9{,}0]$ $\rightarrow$ standardisation centrée-réduite. \\
+Glycémie (\textit{blood\_glucose\_level}) & Numérique & Glycémie sanguine (mg/dL) $[80\,;\,300]$ $\rightarrow$ standardisation centrée-réduite. \\
+Hypertension (\textit{hypertension}) & Binaire & Antécédent d'hypertension $\{0, 1\}$ $\rightarrow$ conservée en l'état. \\
+Maladie cardiaque (\textit{heart\_disease}) & Binaire & Antécédent de cardiopathie $\{0, 1\}$ $\rightarrow$ conservée en l'état. \\
+\midrule
+Diabète (\textit{diabetes}) & Cible binaire & Statut diabétique $\{0, 1\}$ (8\,482 positifs après déduplication, soit 8,82\,\%). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Qualité des données : doublons, valeurs manquantes et distributions}
+L'audit exploratoire met en évidence trois caractéristiques structurelles majeures :
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Présence de 3\,854 doublons exacts} : sur 100\,000 observations brutes, 3\,854 sont strictement identiques sur l'ensemble des 9 attributs. Conserver ces répétitions exposerait le modèle à une \textbf{fuite de données} entre ensembles d'entraînement et d'évaluation. Leur suppression déterministe ramène le jeu de données à \textbf{96\,146 patients uniques}.
+    \item \textbf{Déséquilibre marqué de la cible} : sur les 96\,146 observations uniques, \textbf{8\,482 sont diabétiques (8,82\,\%)} contre \textbf{87\,664 patients sains (91,18\,\%)} (Figure~\ref{fig:target_dist}). Un classifieur trivial prédisant systématiquement $0$ atteindrait donc 91,18\,\% d'exactitude globale (\textit{Accuracy}), ce qui rend cette métrique inadaptée.
+    \item \textbf{Absence de cellules vides, mais présence d'une valeur manquante sémantique} : aucune valeur n'est techniquement absente dans les colonnes numériques, mais l'historique tabagique contient la modalité « sans information » (\textit{No Info}) pour 32\,887 observations dédupliquées (34,2\,\%).
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.58\textwidth]{figures/01_target_distribution.png}
+    \caption{Distribution de la variable cible après suppression des doublons (96\,146 patients).}
+    \label{fig:target_dist}
+\end{figure}
+
+La Figure~\ref{fig:numeric_dist} compare les distributions des quatre variables numériques selon le statut diabétique. On observe une séparation nette sur le taux d'HbA1c et la glycémie sanguine (valeurs nettement plus élevées chez les patients diabétiques), ainsi qu'un décalage vers des âges et des IMC plus élevés, avec un pic marqué autour de $\text{IMC} = 27{,}32$ : ce pic correspond à un artefact connu d'imputation par la moyenne globale propre à ce jeu de données (fréquemment associé aux observations sans information tabagique).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/02_numeric_distributions.png}
+    \caption{Distributions comparées des variables numériques selon la classe cible.}
+    \label{fig:numeric_dist}
+\end{figure}
+
+\subsection{Cas particulier de l'historique de tabagisme}
+La variable d'historique tabagique présente la modalité « sans information » (\textit{No Info}) pour \textbf{32\,887 patients dédupliqués (34,2\,\%)}. Face à une proportion aussi élevée d'information manquante sémantique, trois hypothèses de traitement ont été formulées lors de l'exploration :
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Hypothèse A (suppression des observations)} : écarter toutes les lignes « sans information ». Cette option entraîne une perte massive de 34,2\,\% des dossiers cliniques et des marqueurs biologiques associés, ce qui est inacceptable.
+    \item \textbf{Hypothèse B (imputation par le mode)} : remplacer l'absence d'information par la modalité la plus fréquente (« jamais »). Si la donnée manquante n'est pas distribuée aléatoirement, cette imputation introduit un biais clinique artificiel.
+    \item \textbf{Hypothèse C (conservation comme modalité explicite --- hypothèse soutenue)} : considérer que l'absence d'information suit un mécanisme de \textbf{données manquantes non aléatoires (MNAR, \textit{Missing Not At Random})} et porte un signal démographique et clinique réel qu'il convient de préserver dans l'encodage disjonctif.
+\end{enumerate}
+
+L'observation statistique directe des 96\,146 patients uniques (Figure~\ref{fig:smoking_mnar}) appuie l'Hypothèse C :
+\begin{itemize}[leftmargin=1.5em]
+    \item La modalité « sans information » présente l'\textbf{âge moyen le plus bas (32,63 ans)} et regroupe \textbf{38,4\,\% de mineurs} ($< 18$ ans), contre 9,8\,\% chez les non-fumeurs déclarés et 0,3\,\% chez les anciens fumeurs.
+    \item Son taux de diabète est le plus faible de toutes les catégories (\textbf{4,4\,\%}, contre 9,7\,\% chez les non-fumeurs et 17,1\,\% chez les anciens fumeurs).
+\end{itemize}
+En pratique clinique, le tabagisme est nettement moins renseigné chez les jeunes patients asymptomatiques. Nous retenons donc provisoirement l'Hypothèse C à l'étape du prétraitement ; sa validation expérimentale par le modèle final retenu sera réalisée après la sélection de l'architecture neuronale (Section~\ref{sec:perm}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/03_smoking_mnar.png}
+    \caption{Analyse démographique et clinique de l'historique tabagique mettant en évidence le mécanisme MNAR.}
+    \label{fig:smoking_mnar}
+\end{figure}
+
+\subsection{Partitionnement stratifié, prévention des fuites et ordre des variables}
+Afin de préserver exactement la proportion de 8,82\,\% de cas positifs dans chaque sous-ensemble, les 96\,146 observations uniques sont découpées de manière stratifiée et reproductible en trois partitions disjointes :
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Ensemble d'entraînement (70\,\%)} : 67\,302 patients ;
+    \item \textbf{Ensemble de validation (15\,\%)} : 14\,422 patients (sélection d'architecture, arrêt anticipé et calibration du seuil de décision) ;
+    \item \textbf{Ensemble de test (15\,\%)} : 14\,422 patients (évalué une seule fois en toute fin de démarche).
+\end{itemize}
+
+Pour éliminer toute fuite de données, les moyennes $\mu_{\text{train}}$ et écarts-types $\sigma_{\text{train}}$ de la standardisation centrée-réduite ($x' = (x - \mu_{\text{train}}) / \sigma_{\text{train}}$) sont calculés \textbf{exclusivement sur l'ensemble d'entraînement}. Les choix d'encodage et de mise à l'échelle reposent sur deux justifications comparatives :
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Encodage disjonctif complet face à l'encodage ordinal} : attribuer des entiers ($0, 1, 2\dots$) à des modalités nominales (sexe ou historique tabagique) imposerait une relation d'ordre et de distance numérique artificielle dans les combinaisons linéaires du réseau. L'encodage disjonctif complet traite chaque modalité de manière symétrique.
+    \item \textbf{Standardisation centrée-réduite (Z-score) face à la normalisation Min-Max ($[0, 1]$)} : la normalisation Min-Max est très sensible aux valeurs extrêmes ; par exemple, un indice de masse corporelle atteignant $95{,}69$ comprimerait la majorité des patients dans un intervalle étroit. La standardisation centrée-réduite préserve la dispersion relative, centre les variables autour de $0$ et améliore le conditionnement de la descente de gradient.
+\end{itemize}
+Les 15 variables transformées résultantes (4 numériques standardisées, 2 binaires conservées en $\{0, 1\}$ car déjà homogènes avec les indicatrices, et 9 indicatrices issues de l'encodage disjonctif complet) ainsi que \textbf{leur ordre exact} sont figés et sauvegardés avec les paramètres de transformation afin de garantir une stricte identité de représentation entre l'apprentissage et la mise en production. La Figure~\ref{fig:leakage_pipeline} synthétise ce protocole.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.65cm and 0.75cm,
+    box/.style={rectangle, rounded corners=4pt, draw=blue!60!black, fill=blue!6, align=center, font=\small, inner sep=6pt, minimum height=0.95cm},
+    warn/.style={rectangle, rounded corners=4pt, draw=red!65!black, fill=red!6, align=center, font=\small, inner sep=6pt, minimum height=0.95cm},
+    artifact/.style={rectangle, rounded corners=4pt, draw=green!55!black, fill=green!7, align=center, font=\small, inner sep=6pt, minimum height=0.95cm},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+]
+    \node[box] (raw) {Données brutes\\100\,000 lignes};
+    \node[box, right=of raw] (dedup) {Déduplication\\96\,146 uniques};
+    \node[box, right=of dedup] (split) {Partitionnement stratifié\\70\,\% / 15\,\% / 15\,\%};
+
+    \node[box, below left=0.9cm and -0.4cm of split] (train) {\textbf{Entraînement} (67\,302)\\Ajustement $\mu, \sigma$ uniquement ici};
+    \node[box, below=0.9cm of split] (val) {\textbf{Validation} (14\,422)\\Transformation seule};
+    \node[warn, below right=0.9cm and -0.2cm of split] (test) {\textbf{Test} (14\,422)\\Isolé jusqu'à l'évaluation finale};
+
+    \node[artifact, below=0.85cm of train] (prep) {Paramètres sauvegardés\\$\mu_{\text{train}}, \sigma_{\text{train}}$ + ordre des 15 variables};
+
+    \draw[arr] (raw) -- (dedup);
+    \draw[arr] (dedup) -- (split);
+    \draw[arr] (split) -- (train);
+    \draw[arr] (split) -- (val);
+    \draw[arr] (split) -- (test);
+    \draw[arr] (train) -- (prep);
+    \draw[arr, dashed] (prep.east) -| (val.south);
+    \draw[arr, dashed] (prep.east) -| (test.south);
+\end{tikzpicture}%
+}
+\caption{Protocole de prétraitement garantissant l'absence de fuite de données entre partitions.}
+\label{fig:leakage_pipeline}
+\end{figure}

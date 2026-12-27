@@ -1,0 +1,69 @@
+\section{Architecture logicielle, qualité du code et API}
+\label{sec:arch}
+
+\subsection{Architecture modulaire et séparation des responsabilités}
+Le projet est structuré en paquetage Python installable (\texttt{src/diabete\_mlp/}) afin d'éviter toute duplication logique entre le cahier d'expérimentation, le service web et la suite de tests :
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Cœur fonctionnel pur} : \texttt{schema.py} (contrats de données et bornes cliniques \texttt{CLINICAL\_BOUNDS}), \texttt{config.py} (chargement à échec immédiat de \texttt{.env}), \texttt{preprocessing.py} (déduplication, partitionnement stratifié, standardisation), \texttt{metrics.py} (PR-AUC, seuillage), \texttt{interpretation.py} (permutation groupée et écarts centrés-réduits locaux) et \texttt{plots.py}.
+    \item \textbf{Frontière neuronale isolée} : \texttt{model.py} (\texttt{DiabetesMLP}, chargement sécurisé \texttt{weights\_only=True}) et \texttt{train.py} (boucle d'entraînement PyTorch et optimiseur \texttt{AdamW} confinés dans une fonction dédiée).
+    \item \textbf{Couche service et présentation} : \texttt{api/main.py} (serveur asynchrone Starlette) et \texttt{app/streamlit\_app.py} (interface utilisateur Streamlit agissant en client HTTP).
+\end{itemize}
+
+\subsection{Justification comparative des dépendances (sobriété technique)}
+Chaque dépendance a été retenue par comparaison avec ses alternatives afin de réduire la surface de maintenance et le poids de déploiement (Figure~\ref{fig:deps} et Tableau~\ref{tab:deps}).
+
+\begin{table}[H]
+\centering
+\caption{Justification comparative des choix technologiques et dépendances du projet.}
+\label{tab:deps}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.8cm}X@{}}
+\toprule
+\textbf{Choix retenu} & \textbf{Alternatives écartées} & \textbf{Justification technique} \\
+\midrule
+\textbf{PyTorch sur processeur central (CPU)} & TensorFlow/Keras, \texttt{MLPClassifier}, PyTorch avec CUDA & Boucle d'apprentissage explicite (\texttt{zero\_grad} $\rightarrow$ \texttt{backward} $\rightarrow$ \texttt{step}) sans boîte noire \texttt{model.fit()}, contrôle fin de \texttt{BCEWithLogitsLoss} et \texttt{AdamW}. Sur 1\,057 paramètres tabulaires, le CPU suffit ($\approx 1$ min) et évite plusieurs Go de bibliothèques CUDA dans Docker. \\
+\textbf{Streamlit} & React/Vue/HTML+JS, Gradio, Dash & Évite d'introduire une seconde pile technologique (Node.js/JavaScript) pour l'interface utilisateur (UI) ; 100\,\% Python, ergonomique pour des formulaires tabulaires et découplé par appels HTTP. \\
+\textbf{Starlette + Uvicorn} & FastAPI, Flask, Django & FastAPI repose déjà sur Starlette et Pydantic ; utiliser Starlette directement conserve un serveur ASGI minimaliste sans surcouche superflue. Django est surdimensionné ; Flask est WSGI sans validation intégrée. \\
+\textbf{Pydantic} & Validation manuelle, Marshmallow & Validation déclarative typée alignée sur Python 3.13, partagée entre CSV, API et Streamlit, avec réponses d'erreur HTTP 422 automatiques. \\
+\textbf{Bibliothèque standard Python 3.13 + NumPy / scikit-learn} & Pandas dans l'API d'inférence & Zéro Pandas dans le conteneur API : réduction de la taille d'image et du temps de démarrage ; recours prioritaire à \texttt{pathlib}, \texttt{dataclasses}, \texttt{json}, \texttt{csv} et \texttt{typing}. \\
+\textbf{pytest \& mypy} & Vérification manuelle & Suite de tests automatisés et contrôle statique strict (\texttt{mypy --strict}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.45cm,
+    layer/.style={rectangle, rounded corners=4pt, draw=black!70, align=center, font=\small, minimum width=12.6cm, inner sep=6pt}
+]
+    \node[layer, fill=blue!7] (l1) {\textbf{1. Cœur pur \& bibliothèque standard Python 3.13} (\texttt{schema}, \texttt{config}, \texttt{preprocessing}, \texttt{metrics}, \texttt{interpretation})\\ \footnotesize \texttt{dataclasses}, \texttt{pathlib}, \texttt{json}, \texttt{csv}, \texttt{typing} + \texttt{NumPy} / \texttt{scikit-learn} (métriques \& modèle de référence)};
+    \node[layer, fill=orange!10, below=of l1] (l2) {\textbf{2. Frontière neuronale isolée} (\texttt{model.py}, \texttt{train.py})\\ \footnotesize \textbf{PyTorch CPU} (\texttt{nn.Module}, \texttt{BCEWithLogitsLoss}, \texttt{AdamW}, \texttt{torch.inference\_mode()}) --- \textit{sans CUDA}};
+    \node[layer, fill=green!8, below=of l2] (l3) {\textbf{3. Conteneur API sobre} (\texttt{api/main.py}, \texttt{requirements-api.txt})\\ \footnotesize \textbf{Starlette + Uvicorn + Pydantic} + PyTorch CPU + NumPy --- \textit{zéro Pandas, zéro Matplotlib, zéro Streamlit}};
+    \node[layer, fill=purple!7, below=of l3] (l4) {\textbf{4. Interface web découplée} (\texttt{app/streamlit\_app.py})\\ \footnotesize \textbf{Streamlit + httpx} --- consomme l'API uniquement via HTTP JSON};
+    \node[layer, fill=gray!12, below=of l4] (l5) {\textbf{5. Outillage qualité (développement uniquement)}\\ \footnotesize \texttt{pytest} (tests unitaires et API) + \texttt{mypy --strict} (typage statique) + \texttt{python-dotenv}};
+\end{tikzpicture}%
+}
+\caption{Stratification et isolation des dépendances par couche applicative.}
+\label{fig:deps}
+\end{figure}
+
+\subsection{Principes d'ingénierie logicielle appliqués}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Immuabilité stricte} : toutes les configurations et structures métier utilisent \texttt{@dataclass(frozen=True, slots=True)}, \texttt{tuple}, \texttt{MappingProxyType} ou \texttt{ConfigDict(frozen=True)}. Les matrices NumPy issues du prétraitement sont verrouillées en lecture seule (\texttt{write=False}) pour empêcher toute mutation accidentelle.
+    \item \textbf{Style fonctionnel et déclaratif} : les transformations de données, métriques et permutations reposent sur des fonctions pures déterministes (compréhensions, expressions génératrices, \texttt{itertools.groupby}), isolant les effets de bord (entrées/sorties disque, réseau, mise à jour des poids).
+    \item \textbf{Typage fort Python 3.13} : annotations systématiques (unions \texttt{A | B}, alias \texttt{type}, \texttt{TypedDict}, \texttt{Literal}, \texttt{Final}) validées sans aucune erreur sous \texttt{mypy --strict}.
+    \item \textbf{Configuration à échec immédiat} : la configuration est découpée en \texttt{APIConfig}, \texttt{ClientConfig} et \texttt{ProjectConfig}, chargées depuis \texttt{.env} sans valeurs par défaut silencieuses : toute variable manquante ou invalide provoque un arrêt immédiat au démarrage.
+\end{itemize}
+
+\subsection{Contrat d'artefacts, validation API et interface Streamlit}
+Pour reproduire exactement les prédictions hors cahier d'expérimentation sans dépendre de \texttt{pickle}, quatre fichiers cohérents forment le contrat de production dans \texttt{models/} :
+\begin{enumerate}[leftmargin=1.5em]
+    \item \texttt{diabetes\_mlp.pt} : poids PyTorch purs (\texttt{state\_dict}), rechargés avec \texttt{weights\_only=True}.
+    \item \texttt{model\_meta.json} : hyperparamètres d'architecture (\texttt{MLPConfig}) et seuil optimal unique $\tau = 0{,}3516$.
+    \item \texttt{preprocessor.json} : moyennes/écarts-types d'entraînement et \textbf{ordre exact des 15 colonnes} (\texttt{ENGINEERED\_FEATURE\_NAMES}).
+    \item \texttt{interpretation.json} : libellés cibles, métriques sur test et importances par permutation groupée.
+\end{enumerate}
+
+Côté serveur, \texttt{api/main.py} expose deux points d'accès REST : \texttt{GET /health} (état, seuil et métriques) et \texttt{POST /predict}. Chaque requête JSON est validée à l'exécution par \texttt{PATIENT\_INPUT\_ADAPTER} (Pydantic) selon les bornes cliniques partagées \texttt{CLINICAL\_BOUNDS} (par exemple $\text{âge} \in [0{,}08\,;\,100]$, $\text{IMC} \in [10\,;\,100]$, $\text{HbA1c} \in [3{,}5\,;\,15]$, $\text{glycémie} \in [40\,;\,400]$, modalités exactes de sexe et d'historique tabagique). Toute entrée hors bornes retourne immédiatement un code \textbf{HTTP 422} détaillé. L'interface \texttt{app/streamlit\_app.py} réutilise ces mêmes bornes pour le formulaire et affiche la probabilité estimée, le seuil décisionnel, les écarts centrés-réduits du patient et un avertissement non diagnostique.

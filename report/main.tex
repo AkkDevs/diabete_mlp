@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[top=2.2cm, bottom=2.2cm, left=2.1cm, right=2.1cm]{geometry}
+
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs, tabularx, array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small UIDT --- Master Informatique (Génie Logiciel)}
+\rhead{\small Prédiction du diabète par MLP}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\usepackage[hidelinks, colorlinks=true, linkcolor=blue!55!black, urlcolor=blue!55!black]{hyperref}
+
+\begin{document}
+\sloppy
+
+\input{sections/00_cover}
+\input{sections/00_abbreviations}
+\input{sections/01_introduction}
+\input{sections/02_data_preprocessing}
+\input{sections/03_mlp_modeling}
+\input{sections/04_evaluation_critique}
+\input{sections/05_architecture_code}
+\input{sections/06_deployment_reproducibility}
+\input{sections/07_conclusion}
+\input{sections/08_references}
+
+\end{document}

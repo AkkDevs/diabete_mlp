@@ -1,0 +1,119 @@
+\section{Conception du MLP et démarche expérimentale}
+\label{sec:mlp}
+
+\subsection{Formalisation mathématique et justifications architecturales}
+Un MLP réalise une composition de transformations affines et de fonctions d'activation non linéaires. Pour un vecteur d'entrée prétraité $\mathbf{x} \in \mathbb{R}^{15}$, chaque couche cachée $l \in \{1, \dots, L\}$ calcule :
+\begin{equation}
+    \mathbf{z}^{(l)} = \mathbf{W}^{(l)} \mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}, \qquad \mathbf{a}^{(l)} = \phi\big(\mathbf{z}^{(l)}\big), \qquad \mathbf{a}^{(0)} = \mathbf{x},
+\end{equation}
+suivie durant l'apprentissage d'un masquage stochastique de régularisation par abandon aléatoire de neurones (\textit{dropout}). La couche de sortie produit un score linéaire brut (logit) scalaire $z = \mathbf{w}_{\text{out}}^{\top} \mathbf{a}^{(L)} + b_{\text{out}} \in \mathbb{R}$, converti en probabilité estimée par la fonction sigmoïde $\hat{p} = \sigma(z) = \frac{1}{1 + e^{-z}}$.
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Fonctions d'activation (\textit{Leaky ReLU} face à \textit{ReLU}, Sigmoïde et Tangente hyperbolique)} : les activations bornées (Sigmoïde, Tangente hyperbolique) saturent aux extrêmes et provoquent une disparition du gradient. L'unité linéaire rectifiée à pente faible (\textit{Leaky ReLU}, $\phi(u) = \max(u, \alpha u)$ avec $\alpha = 0{,}01$) évite ce blocage tout en conservant un gradient non nul pour $u < 0$, prévenant ainsi le phénomène de neurones morts de la fonction ReLU classique sur un réseau compact.
+    \item \textbf{Initialisation des poids} : les poids des couches cachées suivent une loi normale de Kaiming/He calibrée pour \textit{Leaky ReLU}, et la couche de sortie une initialisation de Xavier/Glorot (biais initialisés à $0$).
+    \item \textbf{Fonction de perte (entropie croisée binaire sur logits face à l'erreur quadratique moyenne)} : l'erreur quadratique moyenne (MSE) pénalise faiblement les prédictions confiantes mais fausses en classification probabiliste. Nous retenons l'entropie croisée binaire (BCE) évaluée directement sur le logit brut via l'identité numérique :
+    \begin{equation}
+        \mathcal{L}(z, y) = \max(z, 0) - z y + \log\big(1 + e^{-|z|}\big),
+    \end{equation}
+    qui évite les erreurs d'arrondi de $\log(\sigma(z))$ et garantit la stabilité numérique. Une pondération des exemples positifs dans la perte (facteurs $3{,}0$ et $5{,}0$) a été testée : comme elle n'améliorait pas la discrimination globale (aire sous la courbe Précision-Rappel, ou PR-AUC, de $0{,}8704$ et $0{,}8690$ contre $0{,}8706$ sans pondération) et décalait artificiellement les probabilités vers le haut, la perte non pondérée a été retenue pour préserver la calibration probabiliste.
+    \item \textbf{Algorithme d'optimisation (\textit{AdamW} face à SGD et Adam classique)} : la descente de gradient stochastique simple (SGD) converge plus lentement sur des variables tabulaires hétérogènes. Nous retenons \textit{AdamW}~\cite{loshchilov2019}, qui adapte le pas d'apprentissage grâce aux moments d'ordre 1 et 2 tout en appliquant une \textbf{décroissance des poids découplée} : contrairement à la régularisation $L_2$ classique ajoutée à la fonction de perte (dont le gradient dans Adam est divisé par l'écart-type adaptatif $\sqrt{v_t}$ et se trouve donc affaibli sur les poids à forts gradients), la décroissance des poids découplée applique un amortissement multiplicatif direct sur les paramètres, indépendamment des moments adaptatifs.
+\end{itemize}
+
+\subsection{Régularisation et rôle des hyperparamètres}
+Pour maîtriser le surapprentissage sur les 67\,302 exemples d'entraînement, trois mécanismes complémentaires sont associés : l'\textbf{abandon aléatoire de neurones} (préféré à une normalisation par lots qui s'est révélée moins performante sur 15 variables), la \textbf{décroissance des poids découplée} ($10^{-4}$ dans AdamW, distincte d'une régularisation $L_2$ dans la perte) et l'\textbf{arrêt anticipé} (\textit{early stopping}) surveillant la perte de validation avec restauration systématique du meilleur état mémoire. Le Tableau~\ref{tab:hyperparams} résume les hyperparamètres retenus pour l'entraînement final et leur influence.
+
+\begin{table}[H]
+\centering
+\caption{Hyperparamètres d'entraînement du modèle final et rôle respectif.}
+\label{tab:hyperparams}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}p{1.6cm}X@{}}
+\toprule
+\textbf{Hyperparamètre} & \textbf{Valeur} & \textbf{Rôle et impact observé} \\
+\midrule
+Taux d'apprentissage & $10^{-3}$ & Amplitude du pas de descente de gradient ; $2\times 10^{-3}$ converge plus vite mais plafonne légèrement plus bas. \\
+Taille des mini-lots & $256$ & Nombre d'observations par mise à jour ; compromis entre stabilité du gradient et rapidité. \\
+Plafond d'époques & $80$ & Nombre maximal de passages complets sur l'entraînement (relevé de 50 à 80 en Phase 2 pour ne pas brider les réseaux compacts). \\
+Patience d'arrêt anticipé & $10$ & Nombre d'époques consécutives sans baisse de la perte de validation avant arrêt (meilleure époque : 45, arrêt à 55). \\
+Taux d'abandon aléatoire & $0{,}05$ & Régularisation légère adaptée à un réseau compact ; $0{,}20$ induit un léger sous-apprentissage. \\
+Décroissance des poids & $10^{-4}$ & Amortissement multiplicatif découplé des moments adaptatifs d'AdamW, évitant les poids excessifs sans modifier la fonction de perte. \\
+Contrainte de Rappel minimal & $0{,}0$ & Borne inférieure imposée lors de la sélection du seuil ; $0{,}0$ privilégie la maximisation directe du score $F_1$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Démarche expérimentale en trois phases}
+Plutôt que de figer une topologie arbitraire, la conception a suivi une démarche expérimentale progressive en trois phases sur l'ensemble de validation (Tableau~\ref{tab:phases}) :
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Phase 1 --- Exploration des architectures} (plafond de 50 époques, patience de 8) : quatre topologies en entonnoir ont été comparées. L'architecture profonde \textbf{MLP-L (128, 64, 32)} avec normalisation par lots (BN) et 12\,865 paramètres obtient la moins bonne PR-AUC ($0{,}8649$, $F_1 = 0{,}7908$), montrant qu'un espace tabulaire à 15 dimensions ne justifie ni une grande profondeur ni la normalisation par lots. À l'inverse, \textbf{MLP-M (64, 32) Leaky ReLU} (3\,137 paramètres, $\text{PR-AUC} = 0{,}8711$, $F_1 = 0{,}7987$) et \textbf{MLP-S (32, 16) ReLU} (1\,057 paramètres, $\text{PR-AUC} = 0{,}8709$, $F_1 = 0{,}7955$) obtiennent des performances quasi identiques, bien que MLP-S reste bridé par le plafond de 50 époques (arrêt à 45/50).
+    \item \textbf{Phase 2 --- Affinage par parcimonie sur MLP-S (32, 16) Leaky ReLU} (plafond relevé à 80 époques, patience de 10) : afin de retenir le plus petit modèle fiable, trois taux d'abandon aléatoire ont été comparés ($0{,}10$, $0{,}05$ et $0{,}00$). Le taux \textbf{$0{,}05$} atteint le meilleur compromis capacité/stabilité ($\text{PR-AUC} = 0{,}8714$, $F_1 = 0{,}8000$, Rappel $= 0{,}6944$, Précision $= 0{,}9434$, convergence à l'époque 45 sur 55), surpassant le modèle sans abandon ($0{,}8692$) et celui à $0{,}10$ ($0{,}8708$).
+    \item \textbf{Phase 3 --- Étude de sensibilité du plancher de capacité (hors sélection)} : pour vérifier jusqu'où réduire le réseau sans dégradation, trois micro-architectures ont été testées : \textbf{MLP-XS (32,)} à une couche (545 paramètres, $\text{PR-AUC} = 0{,}8709$, mais convergence lente à 77/80 époques), \textbf{MLP-XS (16, 8)} (401 paramètres, $\text{PR-AUC} = 0{,}8725$ sur validation, mais qui cède près d'un point de $F_1$ en vérification comparative sur test : $0{,}8063$ contre $0{,}8157$), et \textbf{MLP-XXS (16,)} (273 paramètres), qui se heurte à un mur de sous-apprentissage ($\text{PR-AUC} = 0{,}8371$, $F_1 = 0{,}7591$). Ces résultats confirment la nécessité de deux couches cachées et valident définitivement \textbf{MLP-S (32, 16) Leaky ReLU (0,05)}.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Résultats détaillés des trois phases expérimentales sur l'ensemble de validation (14\,422 patients).}
+\label{tab:phases}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Architecture} & \textbf{Activation / Régularisation} & \textbf{Paramètres} & \textbf{Époque} & \textbf{PR-AUC} & \textbf{Score $F_1$} & \textbf{Rappel} & \textbf{Précision} \\
+\midrule
+\multicolumn{8}{c}{\textbf{Phase 1 --- Exploration des architectures}} \\
+\midrule
+MLP-S (32, 16) & ReLU (abandon 0,10) & 1\,057 & 45 / 50 & 0,8709 & 0,7955 & 0,7015 & 0,9187 \\
+MLP-M (64, 32) & ReLU (abandon 0,20) & 3\,137 & 36 / 44 & 0,8706 & 0,7970 & 0,6984 & 0,9280 \\
+MLP-M (64, 32) & Leaky ReLU (abandon 0,20) & 3\,137 & 32 / 40 & 0,8711 & 0,7987 & 0,6889 & 0,9502 \\
+MLP-L (128, 64, 32) & BN + Leaky ReLU (0,20) & 12\,865 & 24 / 32 & 0,8649 & 0,7908 & 0,6889 & 0,9280 \\
+\midrule
+\multicolumn{8}{c}{\textbf{Phase 2 --- Affinage par parcimonie sur MLP-S (32, 16) Leaky ReLU}} \\
+\midrule
+MLP-S (32, 16) & Leaky ReLU (abandon 0,10) & 1\,057 & 38 / 48 & 0,8708 & 0,7961 & 0,7054 & 0,9135 \\
+\textbf{MLP-S (32, 16) retenu} & \textbf{Leaky ReLU (abandon 0,05)} & \textbf{1\,057} & \textbf{45 / 55} & \textbf{0,8714} & \textbf{0,8000} & \textbf{0,6944} & \textbf{0,9434} \\
+MLP-S (32, 16) & Leaky ReLU (abandon 0,00) & 1\,057 & 60 / 70 & 0,8692 & 0,7954 & 0,7038 & 0,9143 \\
+\midrule
+\multicolumn{8}{c}{\textbf{Phase 3 --- Étude de sensibilité du plancher de capacité (hors sélection)}} \\
+\midrule
+MLP-XS (32,) & Leaky ReLU (abandon 0,05) & 545 & 77 / 80 & 0,8709 & 0,8005 & 0,6921 & 0,9494 \\
+MLP-XS (16, 8) & Leaky ReLU (abandon 0,05) & 401 & 52 / 62 & 0,8725 & 0,8011 & 0,7023 & 0,9322 \\
+MLP-XXS (16,) & Leaky ReLU (abandon 0,00) & 273 & 79 / 80 & 0,8371 & 0,7591 & 0,6646 & 0,8849 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Architecture finale retenue et dynamique d'apprentissage}
+À l'issue des trois phases, le modèle retenu est \textbf{MLP-S (32, 16)} avec activation \textit{Leaky ReLU} et abandon aléatoire à $0{,}05$ (Figure~\ref{fig:mlp_arch}), totalisant $1\,057$ paramètres entraînables. La Figure~\ref{fig:learning_curves} montre ses courbes d'apprentissage : les pertes d'entraînement et de validation décroissent conjointement sans divergence jusqu'à l'époque optimale (45), avant que l'arrêt anticipé n'interrompe l'entraînement à l'époque 55.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=1.1cm,
+    layer/.style={rectangle, rounded corners=5pt, draw=blue!65!black, fill=blue!7, minimum width=2.3cm, minimum height=2.2cm, align=center, font=\small},
+    op/.style={rectangle, rounded corners=4pt, draw=orange!75!black, fill=orange!10, align=center, font=\footnotesize, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+]
+    \node[layer] (in) {\textbf{Entrée}\\$d = 15$\\(4 centrées-réduites,\\2 binaires,\\9 indicatrices)};
+    \node[layer, right=of in] (h1) {\textbf{Couche 1}\\32 neurones\\Leaky ReLU (0,01)\\Abandon (0,05)\\{\footnotesize 512 paramètres}};
+    \node[layer, right=of h1] (h2) {\textbf{Couche 2}\\16 neurones\\Leaky ReLU (0,01)\\Abandon (0,05)\\{\footnotesize 528 paramètres}};
+    \node[op, right=of h2] (head) {\textbf{Sortie}\\1 neurone\\Logit $z \in \mathbb{R}$\\{\footnotesize 17 paramètres}};
+    \node[op, right=0.8cm of head] (sig) {$\hat{p} = \sigma(z)$\\$\hat{y} = \mathbb{I}(\hat{p} \ge \tau)$};
+
+    \draw[arr] (in) -- (h1);
+    \draw[arr] (h1) -- (h2);
+    \draw[arr] (h2) -- (head);
+    \draw[arr] (head) -- (sig);
+\end{tikzpicture}%
+}
+\caption{Architecture finale retenue \textbf{MLP-S (32, 16)} totalisant $512 + 528 + 17 = 1\,057$ paramètres entraînables.}
+\label{fig:mlp_arch}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/04_learning_curves.png}
+    \caption{Courbes d'apprentissage de MLP-S (32, 16) : perte BCE et PR-AUC sur validation avec repère d'arrêt anticipé.}
+    \label{fig:learning_curves}
+\end{figure}

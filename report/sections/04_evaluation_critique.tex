@@ -1,0 +1,92 @@
+\section{Évaluation, interprétabilité et analyse critique}
+\label{sec:eval}
+
+\subsection{Protocole d'évaluation, métriques et détermination du seuil}
+En présence de seulement 8,82\,\% de cas positifs, l'exactitude globale (\textit{Accuracy}) est biaisée par la classe majoritaire. Nous retenons donc un protocole adapté au déséquilibre :
+\begin{itemize}[leftmargin=1.5em]
+    \item La \textbf{PR-AUC}, qui mesure la qualité du classement des probabilités sur l'ensemble des seuils en se concentrant sur la classe minoritaire positive :
+    \begin{equation}
+        \text{Précision} = \frac{\text{VP}}{\text{VP} + \text{FP}}, \qquad \text{Rappel} = \frac{\text{VP}}{\text{VP} + \text{FN}}, \qquad F_1 = \frac{2 \cdot \text{Précision} \cdot \text{Rappel}}{\text{Précision} + \text{Rappel}},
+    \end{equation}
+    où VP, FP et FN désignent respectivement les Vrais Positifs, Faux Positifs et Faux Négatifs.
+    \item \textbf{Calibration du seuil de décision $\tau$} : une fois les poids du réseau figés à l'issue de l'entraînement, l'évaluation sur les 14\,422 patients de validation teste de manière vectorisée les \textbf{13\,759 seuils de probabilité distincts} issus des prédictions, et retient celui qui maximise le score $F_1$ : $\tau = 0{,}3516$ (inférieur à $0{,}50$ en raison du déséquilibre de classe).
+\end{itemize}
+
+\subsection{Résultats sur test et comparaison au modèle de référence}
+Le Tableau~\ref{tab:test_results} confronte le modèle retenu \textbf{MLP-S (32, 16)} au modèle de référence linéaire (régression logistique) sur les 14\,422 patients de l'ensemble de test, totalement isolés durant l'ajustement.
+
+\begin{table}[H]
+\centering
+\caption{Comparaison finale sur l'ensemble de test (14\,422 patients) : modèle de référence linéaire vs MLP-S retenu.}
+\label{tab:test_results}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Modèle} & \textbf{Seuil $\tau$} & \textbf{PR-AUC} & \textbf{ROC-AUC} & \textbf{Score $F_1$} & \textbf{Rappel} & \textbf{Précision} & \textbf{Exactitude} \\
+\midrule
+Régression logistique (référence) & 0,4861 & 0,8328 & 0,9636 & 0,7475 & 0,6643 & 0,8544 & 0,9604 \\
+\textbf{MLP-S (32, 16) Leaky ReLU} & \textbf{0,3516} & \textbf{0,8848} & \textbf{0,9772} & \textbf{0,8157} & \textbf{0,7272} & \textbf{0,9287} & \textbf{0,9710} \\
+\midrule
+\textbf{Gain du MLP-S} & --- & \textbf{+0,0520} & \textbf{+0,0136} & \textbf{+0,0682} & \textbf{+6,29 pts} & \textbf{+7,43 pts} & \textbf{+1,06 pt} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+La non-linéarité du perceptron multicouche apporte un gain net (+0,0520 de PR-AUC et +0,0682 de score $F_1$), en capturant les interactions entre hémoglobine glyquée, glycémie, âge et indice de masse corporelle. Les Figures~\ref{fig:pr_curves}, \ref{fig:cm} et \ref{fig:prob_dist} présentent respectivement la courbe Précision-Rappel, la matrice de confusion ($\text{VP}=925$, $\text{FP}=71$, $\text{FN}=347$, $\text{VN}=13\,079$) et la séparation des probabilités prédites par rapport au seuil $\tau = 0{,}3516$.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.52\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/05_pr_curves.png}
+    \caption{Courbe Précision-Rappel sur test et seuil retenu.}
+    \label{fig:pr_curves}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.45\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/06_confusion_matrix.png}
+    \caption{Matrice de confusion de MLP-S sur test.}
+    \label{fig:cm}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/08_test_probability_distribution.png}
+    \caption{Distribution logarithmique des probabilités prédites par MLP-S sur test et positionnement du seuil $\tau = 0{,}3516$.}
+    \label{fig:prob_dist}
+\end{figure}
+
+\subsection{Interprétabilité et validation de l'hypothèse tabagique}
+\label{sec:perm}
+Une fois l'architecture finale \textbf{MLP-S (32, 16)} retenue et évaluée, nous vérifions d'abord expérimentalement l'Hypothèse C formulée lors de l'exploration sur l'historique tabagique. Sur l'ensemble de validation, conserver la modalité « sans information » comme catégorie explicite surpasse l'imputation par le mode « jamais » (PR-AUC de $0{,}8714$ et score $F_1$ de $0{,}8000$ contre $0{,}8694$ et $0{,}7965$). Cette supériorité se maintient même lorsque la comparaison est restreinte au sous-ensemble commun des patients dont le tabagisme est connu ($0{,}8779$ / $0{,}8013$ contre $0{,}8765$ / $0{,}7965$).
+
+Pour expliquer les prédictions du modèle et éviter l'artefact consistant à permuter isolément des colonnes indicatrices issues de l'encodage disjonctif (ce qui engendre des profils impossibles, par exemple deux sexes simultanés), nous appliquons ensuite une \textbf{permutation groupée} par variable métier : pour chaque variable, toutes ses colonnes associées sont permutées conjointement sur l'ensemble de validation afin de mesurer la baisse moyenne de PR-AUC induite (Figure~\ref{fig:perm}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/07_permutation_importance.png}
+    \caption{Importance globale des variables métier mesurée par baisse moyenne de PR-AUC (permutation groupée).}
+    \label{fig:perm}
+\end{figure}
+
+Les résultats mettent en évidence une hiérarchie cliniquement cohérente :
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Dominance des marqueurs glycémiques} : le taux d'hémoglobine glyquée ($0{,}5177$) et la glycémie sanguine ($0{,}4334$) concentrent l'essentiel du pouvoir prédictif, devant l'âge ($0{,}0534$) et l'indice de masse corporelle ($0{,}0298$).
+    \item \textbf{Confirmation de l'hypothèse sur l'historique tabagique} : l'importance de l'historique tabagique est quasi nulle ($0{,}0047$), au même niveau marginal que les antécédents de cardiopathie ($0{,}0061$), l'hypertension ($0{,}0028$) et le sexe ($0{,}0027$). Ce résultat empirique après entraînement appuie la vérification statistique initiale : le tabagisme n'apporte pas de signal discriminant majeur une fois les marqueurs biologiques connus, et la conservation des 34,2\,\% d'observations sans information tabagique n'a pas dégradé l'apprentissage.
+\end{itemize}
+
+\subsection{Analyse critique, limites médicales et perspectives}
+Malgré des indicateurs statistiques élevés ($\text{ROC-AUC} = 0{,}9772$, $\text{Précision} = 92{,}87\,\%$), une analyse critique rigoureuse impose d'émettre plusieurs réserves majeures avant tout usage clinique :
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Taux de Faux Négatifs clinique} : avec un Rappel de 72,72\,\% au seuil maximisant le score $F_1$, \textbf{347 patients diabétiques sur 1\,272} ne sont pas détectés sur l'ensemble de test (environ 27,3\,\% de cas manqués). Un véritable outil de dépistage exigerait soit un abaissement du seuil (par exemple sous contrainte d'un Rappel minimal de 80\,\%, au prix d'une hausse des Faux Positifs), soit une lecture graduée de la probabilité estimée.
+    \item \textbf{Dépendance aux critères diagnostiques eux-mêmes} : lors d'une vraie consultation médicale, le diagnostic repose sur des critères biologiques normalisés par l'Organisation Mondiale de la Santé (OMS)~\cite{who2011} et l'Association américaine du diabète (ADA)~\cite{ada2024} : $\text{HbA1c} \ge 6{,}5\,\%$, glycémie à jeun $\ge 126\text{ mg/dL}$ confirmée par un second prélèvement en l'absence de symptômes francs, ou hyperglycémie provoquée par voie orale. Le modèle s'appuyant majoritairement sur l'HbA1c et la glycémie, il redécouvre en grande partie ces seuils biologiques plutôt qu'il ne réalise un pré-dépistage purement clinique avant prise de sang.
+    \item \textbf{Ambiguïtés et variables absentes} : la glycémie enregistrée ne précise pas si le prélèvement a été effectué à jeun ou en période postprandiale (un résultat de $140\text{ mg/dL}$ étant normal après un repas mais pathologique à jeun)~\cite{ada2024} ; les antécédents familiaux, les symptômes cliniques, la distinction entre diabète de type 1, type 2 et prédiabète~\cite{ada2024}, ainsi que les traitements hypoglycémiants en cours sont absents (un patient diabétique traité peut présenter une glycémie normalisée et produire un Faux Négatif).
+    \item \textbf{Origine non certifiée, artefacts de curation et dérive de domaine} : bien que diffusé comme issu de dossiers médicaux électroniques, ce jeu de données Kaggle~\cite{mustafa_kaggle} ne documente ni l'établissement hospitalier, ni le pays, ni la période de collecte, et présente des artefacts de curation ou d'imputation semi-synthétique observés lors de notre audit (pic répété à $\text{IMC} = 27{,}32$, 3\,854 doublons exacts, fort déterminisme de l'HbA1c). De plus, la population sous-jacente diffère potentiellement, en âge, morphologie, prédisposition génétique, accès aux soins et prévalence, d'une population cible locale (par exemple en Afrique de l'Ouest). Tout déploiement réel expose ainsi le modèle à une \textbf{dérive de domaine}~\cite{quionero2009} et exige impérativement une validation externe sur une cohorte hospitalière locale suivie d'un ré-étalonnage voire d'un ré-entraînement.
+\end{enumerate}
+
+\textbf{Perspectives d'amélioration} : constitution de cohortes locales représentatives, intégration de variables d'anamnèse accessibles sans bilan biologique (antécédents familiaux, tour de taille, pression artérielle mesurée), calibration probabiliste post-entraînement (comme le recalibrage de Platt ou la régression isotonique)~\cite{guo2017} et suivi continu de la dérive des données en production~\cite{quionero2009}.

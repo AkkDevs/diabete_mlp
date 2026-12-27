@@ -16,3 +16,17 @@ __pycache__/
 
 # Environnement local
 .env
+
+# Rapport LaTeX (PDF et artefacts de compilation non suivis)
+report/*.pdf
+report/*.aux
+report/*.log
+report/*.toc
+report/*.lof
+report/*.lot
+report/*.out
+report/*.fdb_latexmk
+report/*.fls
+report/*.synctex.gz
+report/*.bbl
+report/*.blg
