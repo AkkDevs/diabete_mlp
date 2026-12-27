@@ -113,7 +113,7 @@ def _plot_test_probability_distribution(
         linewidth=2.2,
         label=f"Seuil optimal τ = {threshold:.4f}",
     )
-    ax.set_title("Distribution des probabilités prédites sur le jeu de Test (MLP-S)")
+    ax.set_title("Distribution des probabilités prédites sur le jeu de Test (PMC-S)")
     ax.set_xlabel("Probabilité prédite P(diabète = 1 | x)")
     ax.set_ylabel("Densité")
     ax.set_yscale("log")
@@ -146,7 +146,7 @@ def main() -> None:
 
     train_cfg = TrainingConfig.from_project_config(config)
     train_res = train_mlp(splits, saved_model.config, train_cfg, config.random_state)
-    fig_curves, _ = plot_learning_curves(train_res, title="MLP-S (32, 16) LeakyReLU")
+    fig_curves, _ = plot_learning_curves(train_res, title="PMC-S (32, 16) Leaky ReLU")
     _save_figure(fig_curves, figures_dir / "04_learning_curves.png")
 
     baseline = train_logistic_baseline(
@@ -163,7 +163,7 @@ def main() -> None:
     )
     _save_figure(fig_pr, figures_dir / "05_pr_curves.png")
 
-    fig_cm, _ = plot_confusion_matrix(mlp_test_metrics, title="Matrice de confusion — MLP-S (Test)")
+    fig_cm, _ = plot_confusion_matrix(mlp_test_metrics, title="Matrice de confusion — PMC-S (Test)")
     _save_figure(fig_cm, figures_dir / "06_confusion_matrix.png")
 
     fig_perm, _ = plot_permutation_importance(interp.permutation_importances)

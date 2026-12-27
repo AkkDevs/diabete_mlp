@@ -3,7 +3,7 @@
 - **Projet** : Projet 5 — *Prédiction du diabète par Perceptron Multicouche (PMC) et déploiement d'un service de prédiction*
 - **Cadre académique** : Université Iba Der Thiam de Thiès (UIDT) — UFR SET — Département Informatique — Master Informatique option Génie Logiciel — *Analyse des données massives* (2026–2027)
 - **Encadrant** : Pr. Cheikh SARR
-- **Auteur(s)** : `[Prénom NOM 1]`, `[Prénom NOM 2 (si binôme)]` *(placeholders)*
+- **Auteur(s)** : Mouhamadou Lamine DIANE, Ahmadou Khadim KEBE
 - **Date limite de dépôt** : 30 décembre 2026 à 18 h précises
 - **Format cible** : LaTeX (`report/main.tex` → `report/main.pdf`, PDF et fichiers auxiliaires non suivis par Git)
 

@@ -133,7 +133,7 @@ def plot_pr_curves(
         y_true,
         mlp_probs,
         ax=ax,
-        name=f"MLP final (PR-AUC = {mlp_metrics.pr_auc:.4f})",
+        name=f"PMC final (PR-AUC = {mlp_metrics.pr_auc:.4f})",
         curve_kwargs={"color": "#4C78A8", "linewidth": 2.2},
     )
     ax.scatter(
