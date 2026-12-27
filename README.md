@@ -1,12 +1,12 @@
 # Diabete_MLP — Prédiction du diabète par PMC (PyTorch CPU)
 
-**Auteurs** : Mouhamadou Lamine DIANE, Ahmadou Khadim KEBE — **Encadrant** : Pr. Cheikh SARR (UIDT — Master Informatique, Génie Logiciel)
+**Auteurs** : Mouhamadou Lamine DIANE, Ahmadou Khadim KEBE (UIDT — Master Informatique, Génie Logiciel)
 
 Chaîne complète de prédiction du diabète sur données tabulaires (`96 146` patients uniques après déduplication) : prétraitement sans fuite de données, modèle retenu **`PMC-S (32, 16) Leaky ReLU`** (`1 057` paramètres, `PR-AUC = 0,8848`, `F1 = 0,8157`, `Rappel = 72,72 %`, `Précision = 92,87 %`, `ROC-AUC = 0,9772`, seuil $\tau = 0,3516$ sur Test), API REST validée et interface web Streamlit conteneurisées.
 
 ---
 
-## Documentation (Livrable 2)
+## Documentation
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : schéma complet d'architecture, flux de données et responsabilités des composants.
 - [docs/CODE_REFERENCE.md](docs/CODE_REFERENCE.md) : référence détaillée des modules, classes, fonctions et contrats de données.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) : configuration `.env`, Docker CPU-only, exposition (`ngrok` / Cloud) et consignes de test (`curl` / Streamlit).
@@ -22,7 +22,7 @@ Chaîne complète de prédiction du diabète sur données tabulaires (`96 146` p
 - [`tests/`](tests/) & [`pyproject.toml`](pyproject.toml) : suite de tests (`pytest`) et configuration `mypy --strict`.
 - [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`requirements.txt`](requirements.txt), [`requirements-api.txt`](requirements-api.txt), [`.env.example`](.env.example).
 - [`data/`](data/) : jeu de données source (`diabetes_prediction_dataset.csv`).
-- [`report/`](report/) : sources LaTeX du rapport technique (Livrable 1) et script [`export_figures.py`](report/export_figures.py).
+- [`report/`](report/) : sources LaTeX du rapport technique et script [`export_figures.py`](report/export_figures.py).
 
 ---
 

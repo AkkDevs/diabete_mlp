@@ -71,5 +71,5 @@ curl -s -X POST http://127.0.0.1:8000/predict \
 - **Entrée valide** : retourne `prediction` (`0` ou `1`), `label`, `probability`, `threshold` et `zscores`.
 - **Entrée hors bornes** (ex. `age: -5` ou modalité inconnue) : retourne une erreur structurée **HTTP 422**.
 
-### Test 3 — Cohérence Notebook $\leftrightarrow$ API
-Saisir le même profil patient dans [`notebooks/diabete_mlp.ipynb`](../notebooks/diabete_mlp.ipynb) et dans l'interface Streamlit (ou via `POST /predict`) : les deux partagent exactement [`transform_inputs`](../src/diabete_mlp/preprocessing.py) et [`predict_probabilities`](../src/diabete_mlp/model.py) ainsi que les mêmes artefacts [`models/`](../models/), garantissant une probabilité identique ($|\hat{p}_{\text{notebook}} - \hat{p}_{\text{API}}| < 10^{-6}$).
+### Test 3 — Cohérence Notebook ↔ API
+Saisir le même profil patient dans [`notebooks/diabete_mlp.ipynb`](../notebooks/diabete_mlp.ipynb) et dans l'interface Streamlit (ou via `POST /predict`) : les deux partagent exactement [`transform_inputs`](../src/diabete_mlp/preprocessing.py) et [`predict_probabilities`](../src/diabete_mlp/model.py) ainsi que les mêmes artefacts [`models/`](../models/), garantissant une probabilité identique (`|p_notebook - p_API| < 10⁻⁶`).

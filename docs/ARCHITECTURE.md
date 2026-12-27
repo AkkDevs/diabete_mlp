@@ -8,7 +8,7 @@ flowchart TD
     CFG["ProjectConfig — config.py (.env fail-fast)"] --> SPLIT
     LOAD --> SPLIT["split_records — preprocessing.py (Train 67 302 | Val 14 422 | Test 14 422)"]
 
-    SPLIT -->|"Train uniquement"| FIT["fit_preprocessor (mu_train, sigma_train)"]
+    SPLIT -->|"Train uniquement"| FIT["fit_preprocessor (μ_train, σ_train)"]
     FIT --> STATE["PreprocessorState immuable (JSON)"]
     STATE --> TRANS["transform_inputs — PatientInput vers matrice X (N, 15) float32"]
 
@@ -35,7 +35,7 @@ flowchart TD
     THR --> TEST["evaluate_mlp_on_test (1 seule fois) -> save_model_artifacts"]
 
     HEAD -->|"Logit z (1,) en Inférence"| PROB["torch.sigmoid(z) : probabilité p dans ]0, 1["]
-    PROB --> DEC{"p >= seuil tau ?"}
+    PROB --> DEC{"p ≥ seuil τ ?"}
     DEC -->|"Oui"| POS["Positif (1) + p + Z-scores"]
     DEC -->|"Non"| NEG["Négatif (0) + p + Z-scores"]
 ```
