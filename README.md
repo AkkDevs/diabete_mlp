@@ -1,55 +1,47 @@
-# Diabete_MLP — Prédiction du diabète par MLP (PyTorch CPU)
+# Diabete_MLP — Prédiction du diabète par PMC (PyTorch CPU)
 
-Projet 5 (Analyse des données massives) : chaîne complète de prédiction sur données tabulaires (`diabetes_prediction_dataset.csv`), du prétraitement sans fuite de données jusqu'au déploiement d'une API conteneurisée et d'une interface web Streamlit.
+**Auteurs** : Mouhamadou Lamine DIANE, Ahmadou Khadim KEBE — **Encadrant** : Pr. Cheikh SARR (UIDT — Master Informatique, Génie Logiciel)
 
-## Structure du projet
-- `data/` : jeu de données brut (`diabetes_prediction_dataset.csv`).
-- `src/diabete_mlp/` : package métier fortement typé (Python 3.13, style fonctionnel et immuable) — schéma, configuration (`pydantic-settings`), prétraitement, métriques, modèle PyTorch CPU, entraînement, interprétation et graphiques.
-- `notebooks/diabete_mlp.ipynb` : notebook complet suivant les 7 étapes méthodologiques.
-- `models/` : artefacts sauvegardés (`diabetes_mlp.pt`, `model_meta.json`, `preprocessor.json`, `interpretation.json`).
-- `api/main.py` : API ASGI (`Starlette` + `Uvicorn` + `Pydantic`).
-- `app/streamlit_app.py` : interface web Streamlit consommant l'API en HTTP.
-- `tests/` & `pyproject.toml` : suite de tests (`pytest`) et vérification de typage strict (`mypy --strict`).
-- `Dockerfile`, `.dockerignore` & `requirements-api.txt` : conteneurisation sobre de l'API (CPU-only).
-- Documentation : [AGENTS.md](AGENTS.md), [docs/CODE_REFERENCE.md](docs/CODE_REFERENCE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUDIT.md](docs/AUDIT.md), [docs/REVISION_QA.md](docs/REVISION_QA.md).
+Chaîne complète de prédiction du diabète sur données tabulaires (`96 146` patients uniques après déduplication) : prétraitement sans fuite de données, modèle retenu **`PMC-S (32, 16) Leaky ReLU`** (`1 057` paramètres, `PR-AUC = 0,8848`, `F1 = 0,8157`, `Rappel = 72,72 %`, `Précision = 92,87 %`, `ROC-AUC = 0,9772`, seuil $\tau = 0,3516$ sur Test), API REST validée et interface web Streamlit conteneurisées.
 
-## Reproduire l'entraînement et l'évaluation
-1. Copier le fichier d'environnement (obligatoire, mode *fail-fast*) :
+---
+
+## Documentation (Livrable 2)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : schéma complet d'architecture, flux de données et responsabilités des composants.
+- [docs/CODE_REFERENCE.md](docs/CODE_REFERENCE.md) : référence détaillée des modules, classes, fonctions et contrats de données.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) : configuration `.env`, Docker CPU-only, exposition (`ngrok` / Cloud) et consignes de test (`curl` / Streamlit).
+
+---
+
+## Structure du dépôt
+- [`src/diabete_mlp/`](src/diabete_mlp/) : package métier fortement typé (Python 3.13, style fonctionnel et immuable) — [`config.py`](src/diabete_mlp/config.py), [`schema.py`](src/diabete_mlp/schema.py), [`preprocessing.py`](src/diabete_mlp/preprocessing.py), [`model.py`](src/diabete_mlp/model.py), [`train.py`](src/diabete_mlp/train.py), [`metrics.py`](src/diabete_mlp/metrics.py), [`interpretation.py`](src/diabete_mlp/interpretation.py), [`plots.py`](src/diabete_mlp/plots.py).
+- [`api/main.py`](api/main.py) : API ASGI (`Starlette` + `Uvicorn` + `Pydantic`) exposant `GET /health` et `POST /predict`.
+- [`app/streamlit_app.py`](app/streamlit_app.py) : interface web Streamlit consommant l'API via HTTP.
+- [`notebooks/diabete_mlp.ipynb`](notebooks/diabete_mlp.ipynb) : cahier d'expérimentation reproductible (exploration, phases 1–3, référence linéaire, test final, permutation groupée, cohérence API).
+- [`models/`](models/) : artefacts sauvegardés — `diabetes_mlp.pt` (poids), `model_meta.json` (architecture & seuil), `preprocessor.json` (paramètres & ordre des 15 colonnes), `interpretation.json`.
+- [`tests/`](tests/) & [`pyproject.toml`](pyproject.toml) : suite de tests (`pytest`) et configuration `mypy --strict`.
+- [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`requirements.txt`](requirements.txt), [`requirements-api.txt`](requirements-api.txt), [`.env.example`](.env.example).
+- [`data/`](data/) : jeu de données source (`diabetes_prediction_dataset.csv`).
+- [`report/`](report/) : sources LaTeX du rapport technique (Livrable 1) et script [`export_figures.py`](report/export_figures.py).
+
+---
+
+## Démarrage rapide
+
+1. **Configurer l'environnement (obligatoire, *fail-fast*) et installer les dépendances** :
    ```bash
    cp .env.example .env
-   ```
-2. Installer les dépendances (dont PyTorch CPU-only) :
-   ```bash
    pip install -r requirements.txt
    ```
-3. Exécuter toutes les cellules de `notebooks/diabete_mlp.ipynb` (génère les graphiques et sauvegarde les artefacts dans `models/`).
-
-## Lancer l'API et l'interface Streamlit en local
-Terminal 1 (API sur le port `8000`) :
-```bash
-PYTHONPATH=src:. uvicorn api.main:app --host 0.0.0.0 --port 8000
-```
-Terminal 2 (Streamlit sur le port `8501`) :
-```bash
-PYTHONPATH=src streamlit run app/streamlit_app.py
-```
-
-## Vérifier les tests et le typage strict
-```bash
-pytest -q
-mypy src api app tests
-```
-
-## Conteneuriser l'API avec Docker et exposer via ngrok
-```bash
-docker build -t diabete-mlp-api .
-docker run --rm -p 8000:8000 diabete-mlp-api
-```
-Exposition publique de l'API (ou de Streamlit sur `8501`) :
-```bash
-ngrok http 8000
-```
-Puis connecter Streamlit à l'URL publique :
-```bash
-DIABETE_API_URL=https://<votre-url>.ngrok-free.app PYTHONPATH=src streamlit run app/streamlit_app.py
-```
+2. **Vérifier les tests et le typage strict** :
+   ```bash
+   pytest -q
+   mypy src api app tests
+   ```
+3. **Reproduire l'entraînement et les artefacts** : exécuter toutes les cellules de [`notebooks/diabete_mlp.ipynb`](notebooks/diabete_mlp.ipynb).
+4. **Lancer en local** (API sur `:8000` puis interface Streamlit sur `:8501`) :
+   ```bash
+   PYTHONPATH=src:. uvicorn api.main:app --host 0.0.0.0 --port 8000
+   PYTHONPATH=src streamlit run app/streamlit_app.py
+   ```
+5. **Conteneuriser et tester** : voir [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

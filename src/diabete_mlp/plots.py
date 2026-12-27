@@ -92,19 +92,19 @@ def plot_learning_curves(result: TrainingResult, title: str = "Courbes d'apprent
     epochs = np.arange(1, len(result.train_losses) + 1)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
 
-    ax1.plot(epochs, result.train_losses, label="Train loss", color="#4C78A8", linewidth=2)
-    ax1.plot(epochs, result.val_losses, label="Validation loss", color="#E45756", linewidth=2)
-    ax1.axvline(result.best_epoch, color="#54A24B", linestyle="--", label=f"Best epoch ({result.best_epoch})")
+    ax1.plot(epochs, result.train_losses, label="Perte d'entraînement", color="#4C78A8", linewidth=2)
+    ax1.plot(epochs, result.val_losses, label="Perte de validation", color="#E45756", linewidth=2)
+    ax1.axvline(result.best_epoch, color="#54A24B", linestyle="--", label=f"Meilleure époque ({result.best_epoch})")
     ax1.set_title(f"{title} — Perte BCE")
-    ax1.set_xlabel("Epoch")
-    ax1.set_ylabel("BCEWithLogitsLoss")
+    ax1.set_xlabel("Époque")
+    ax1.set_ylabel("Perte BCE sur logits")
     ax1.legend()
     ax1.grid(alpha=0.25)
 
-    ax2.plot(epochs, result.val_pr_aucs, label="Validation PR-AUC", color="#F58518", linewidth=2)
-    ax2.axvline(result.best_epoch, color="#54A24B", linestyle="--", label=f"Best epoch ({result.best_epoch})")
+    ax2.plot(epochs, result.val_pr_aucs, label="PR-AUC (Validation)", color="#F58518", linewidth=2)
+    ax2.axvline(result.best_epoch, color="#54A24B", linestyle="--", label=f"Meilleure époque ({result.best_epoch})")
     ax2.set_title(f"{title} — PR-AUC Validation")
-    ax2.set_xlabel("Epoch")
+    ax2.set_xlabel("Époque")
     ax2.set_ylabel("PR-AUC")
     ax2.legend()
     ax2.grid(alpha=0.25)
@@ -122,20 +122,23 @@ def plot_pr_curves(
 ) -> tuple[Figure, Axes]:
     """Compare les courbes Précision-Rappel de la Baseline et du MLP final via scikit-learn."""
     fig, ax = plt.subplots(figsize=(7, 5))
-    PrecisionRecallDisplay.from_predictions(
+    disp_base = PrecisionRecallDisplay.from_predictions(
         y_true,
         baseline_probs,
         ax=ax,
-        name=f"Baseline LogReg (PR-AUC = {baseline_metrics.pr_auc:.4f})",
         curve_kwargs={"color": "#72B7B2", "linewidth": 2},
     )
-    PrecisionRecallDisplay.from_predictions(
+    if disp_base.line_ is not None:
+        disp_base.line_.set_label(f"Régression logistique (PR-AUC = {baseline_metrics.pr_auc:.4f})")
+
+    disp_mlp = PrecisionRecallDisplay.from_predictions(
         y_true,
         mlp_probs,
         ax=ax,
-        name=f"PMC final (PR-AUC = {mlp_metrics.pr_auc:.4f})",
         curve_kwargs={"color": "#4C78A8", "linewidth": 2.2},
     )
+    if disp_mlp.line_ is not None:
+        disp_mlp.line_.set_label(f"PMC final (PR-AUC = {mlp_metrics.pr_auc:.4f})")
     ax.scatter(
         [mlp_metrics.recall],
         [mlp_metrics.precision],
@@ -146,6 +149,8 @@ def plot_pr_curves(
     )
 
     ax.set_title("Courbe Précision-Rappel (jeu de Test)")
+    ax.set_xlabel("Rappel (classe positive : 1)")
+    ax.set_ylabel("Précision (classe positive : 1)")
     ax.set_xlim(0.0, 1.02)
     ax.set_ylim(0.0, 1.02)
     ax.legend(loc="lower left")
@@ -163,6 +168,8 @@ def plot_confusion_matrix(metrics: BinaryMetrics, title: str = "Matrice de confu
         display_labels=("Sain (0)", "Diabétique (1)"),
     )
     display.plot(ax=ax, cmap="Blues", colorbar=True, values_format=",d")
+    ax.set_xlabel("Classe prédite")
+    ax.set_ylabel("Classe réelle")
     ax.set_title(title)
     fig.tight_layout()
     return fig, ax

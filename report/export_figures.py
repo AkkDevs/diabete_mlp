@@ -114,10 +114,10 @@ def _plot_test_probability_distribution(
         label=f"Seuil optimal τ = {threshold:.4f}",
     )
     ax.set_title("Distribution des probabilités prédites sur le jeu de Test (PMC-S)")
-    ax.set_xlabel("Probabilité prédite P(diabète = 1 | x)")
+    ax.set_xlabel("Probabilité estimée de diabète")
     ax.set_ylabel("Densité")
     ax.set_yscale("log")
-    ax.legend(loc="upper center")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.68, 0.97), framealpha=0.95)
     ax.grid(alpha=0.25)
     fig.tight_layout()
     return fig

@@ -2,11 +2,11 @@
 \label{sec:deploy}
 
 \subsection{Conteneurisation Docker (image sobre sur CPU)}
-L'API d'inférence est empaquetée via un \texttt{Dockerfile} minimaliste basé sur \texttt{python:3.13-slim} :
+L'API d'inférence est empaquetée dans un conteneur Docker minimaliste reposant sur Python~3.13 (Figure~\ref{fig:deploy}) :
 \begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Dépendances minimales} : \texttt{requirements-api.txt} n'installe que \texttt{numpy}, \texttt{torch==2.16.0+cpu} (dépôt CPU officiel), \texttt{starlette}, \texttt{uvicorn}, \texttt{pydantic} et \texttt{python-dotenv}.
-    \item \textbf{Contexte de construction filtré} : \texttt{.dockerignore} exclut données brutes, cahier d'expérimentation, caches et fichiers de test.
-    \item \textbf{Sécurité et exécution} : création d'un utilisateur non privilégié \texttt{appuser}, injection des variables \texttt{DIABETE\_*} au démarrage, exposition du port \texttt{8000} via \texttt{uvicorn api.main:app}.
+    \item \textbf{Dépendances minimales} : le conteneur d'inférence n'installe que les briques nécessaires au service HTTP et à l'exécution sur CPU (PyTorch CPU-only, NumPy, Starlette, Uvicorn, Pydantic), à l'exclusion des bibliothèques d'exploration et de visualisation.
+    \item \textbf{Contexte de construction filtré} : les données brutes, le cahier d'expérimentation, les caches et les fichiers de test sont exclus de l'image.
+    \item \textbf{Sécurité et exécution} : le service s'exécute sous un utilisateur non privilégié sur le port~8000 avec injection explicite de la configuration d'environnement.
 \end{itemize}
 
 \begin{figure}[H]
@@ -20,14 +20,14 @@ L'API d'inférence est empaquetée via un \texttt{Dockerfile} minimaliste basé 
     arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
 ]
     \node[blk] (user) {Navigateur / Client\\\footnotesize Utilisateur final};
-    \node[blk, right=of user] (st) {\textbf{Interface Streamlit}\\\footnotesize \texttt{app/streamlit\_app.py}\\Validation des bornes};
-    \node[dkr, right=of st] (docker) {\textbf{Conteneur Docker (\texttt{python:3.13-slim})}\\[2pt]
+    \node[blk, right=of user] (st) {\textbf{Interface Streamlit}\\\footnotesize Formulaire clinique\\Validation des bornes};
+    \node[dkr, right=of st] (docker) {\textbf{Conteneur Docker (Python~3.13 CPU-only)}\\[2pt]
         \begin{tabular}{c}
-            \textbf{API Starlette + Uvicorn} (\texttt{:8000}) \\
-            Validation Pydantic (\texttt{422} si invalide) \\
-            Prétraitement JSON + \textbf{PyTorch CPU} (\texttt{inference\_mode})
+            \textbf{API Starlette + Uvicorn} (port~8000) \\
+            Validation Pydantic (HTTP~422 si invalide) \\
+            Prétraitement + \textbf{PyTorch CPU} (mode inférence)
         \end{tabular}};
-    \node[blk, below=0.8cm of docker] (models) {\textbf{Artefacts \texttt{models/}}\\ \footnotesize \texttt{.pt} + 3 JSON};
+    \node[blk, below=0.8cm of docker] (models) {\textbf{Artefacts sauvegardés}\\ \footnotesize Poids + paramètres + ordre + seuil};
 
     \draw[arr] (user) -- node[lbl] {HTTPS / Web} (st);
     \draw[arr] (st) -- node[lbl] {HTTP JSON} (docker);
@@ -38,31 +38,11 @@ L'API d'inférence est empaquetée via un \texttt{Dockerfile} minimaliste basé 
 \label{fig:deploy}
 \end{figure}
 
-\subsection{Exposition du service et consignes de test}
-Pour exposer publiquement la chaîne (Livrable 3), le conteneur Docker de l'API est exécuté localement ou sur une instance infonuagique (par exemple Google Cloud Run) et l'interface Streamlit est reliée à son adresse via \texttt{DIABETE\_API\_URL} (ou exposée par un tunnel sécurisé \texttt{ngrok}).
-
-\begin{tcolorbox}[colback=blue!4!white, colframe=blue!55!black, title=Consignes de test du service déployé]
-\small
-\textbf{Lien public de l'application} : \texttt{[URL publique Streamlit / ngrok à renseigner lors du dépôt]}\\[0.15cm]
-\textbf{1. Vérification de disponibilité de l'API} : \texttt{curl -s <API\_URL>/health} (retourne \texttt{"status": "ok"}, le seuil \texttt{0.3516} et les métriques sur test).\\
-\textbf{2. Test d'inférence JSON} :
-\begin{verbatim}
-curl -s -X POST <API_URL>/predict -H "Content-Type: application/json" \
-  -d '{"gender":"Female","age":58,"hypertension":1,"heart_disease":0,
-       "smoking_history":"never","bmi":31.5,
-       "HbA1c_level":7.2,"blood_glucose_level":185}'
-\end{verbatim}
-\textbf{3. Test via l'interface Streamlit} : saisir le même profil dans le formulaire web et vérifier l'affichage de la probabilité, du verdict binaire par rapport au seuil $\tau = 35{,}16\,\%$ et des écarts centrés-réduits.
-\end{tcolorbox}
+\subsection{Exposition du service}
+Pour rendre l'application accessible en ligne, le conteneur Docker exposant l'API sur le port~8000 est publié soit via un tunnel sécurisé \textit{ngrok}, soit sur une plateforme infonuagique sans serveur telle que Google Cloud Run. L'interface web Streamlit pointe alors vers cette adresse publique via sa configuration d'environnement. Le lien public actif et les consignes de test interactif font l'objet du livrable dédié accompagnant le dépôt.
 
 \subsection{Vérification de cohérence expérimentation \texorpdfstring{$\leftrightarrow$}{<->} API}
-Pour garantir l'absence de divergence entre l'environnement d'expérimentation et l'API conteneurisée, un même profil patient est soumis simultanément au modèle PyTorch chargé dans le cahier d'expérimentation (via \texttt{transform\_inputs} + \texttt{predict\_probabilities}) et au point d'accès \texttt{POST /predict} de l'API Docker. Comme les deux chemins partagent exactement les mêmes fonctions pures (\texttt{preprocessing.py}, \texttt{model.py}) et les mêmes artefacts sérialisés (\texttt{diabetes\_mlp.pt}, \texttt{preprocessor.json}, \texttt{model\_meta.json}), les probabilités retournées coïncident à la précision flottante près ($|\hat{p}_{\text{expérimentation}} - \hat{p}_{\text{API}}| < 10^{-6}$) et produisent la même classe binaire.
+Pour garantir l'absence de divergence entre l'environnement d'expérimentation et l'API conteneurisée, un même profil patient est soumis simultanément au modèle évalué dans le cahier d'expérimentation et au point d'accès de prédiction du conteneur Docker. Comme les deux chemins partagent exactement la même chaîne de prétraitement et les mêmes artefacts sauvegardés, les probabilités retournées coïncident à la précision flottante près ($|\hat{p}_{\text{expérimentation}} - \hat{p}_{\text{API}}| < 10^{-6}$) et produisent exactement la même classe binaire.
 
-\subsection{Procédure complète de reproductibilité}
-L'ensemble du projet peut être reproduit de zéro en quatre étapes :
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Configuration} : copier \texttt{.env.example} vers \texttt{.env} (obligatoire en mode à échec immédiat).
-    \item \textbf{Vérification qualité} : exécuter \texttt{pytest} (suite de tests unitaires et d'intégration API) et \texttt{mypy --strict src api app tests} (avec \texttt{PYTHONPATH=src}).
-    \item \textbf{Entraînement et artefacts} : exécuter de bout en bout \texttt{notebooks/diabete\_mlp.ipynb} pour régénérer les artefacts dans \texttt{models/}.
-    \item \textbf{Conteneurisation} : construire et démarrer l'API avec \texttt{docker build -t diabete-mlp-api .} puis \texttt{docker run -p 8000:8000 diabete-mlp-api}, et lancer l'interface web via \texttt{streamlit run app/streamlit\_app.py}.
-\end{enumerate}
+\subsection{Reproductibilité complète}
+L'ensemble du projet est conçu pour être reproduit de zéro de manière déterministe : configuration par fichier d'environnement obligatoire, exécution des tests automatisés et du vérificateur de typage strict, ré-entraînement complet pour régénérer les artefacts, puis construction de l'image Docker et lancement de l'interface web. Les commandes détaillées et la documentation complète du code source sont fournies séparément dans le dépôt logiciel (guide de démarrage et documentation technique).

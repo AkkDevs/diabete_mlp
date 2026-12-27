@@ -30,3 +30,6 @@ report/*.fls
 report/*.synctex.gz
 report/*.bbl
 report/*.blg
+
+# Notes internes et préparation personnelle (non remises)
+private/
