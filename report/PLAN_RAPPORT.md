@@ -1,6 +1,6 @@
 # Plan détaillé du rapport technique (LaTeX → PDF)
 
-- **Projet** : Projet 5 — *Prédiction du diabète par Perceptron Multicouche (MLP) et déploiement d'un service de prédiction*
+- **Projet** : Projet 5 — *Prédiction du diabète par Perceptron Multicouche (PMC) et déploiement d'un service de prédiction*
 - **Cadre académique** : Université Iba Der Thiam de Thiès (UIDT) — UFR SET — Département Informatique — Master Informatique option Génie Logiciel — *Analyse des données massives* (2026–2027)
 - **Encadrant** : Pr. Cheikh SARR
 - **Auteur(s)** : `[Prénom NOM 1]`, `[Prénom NOM 2 (si binôme)]` *(placeholders)*
@@ -14,7 +14,7 @@
 ### 0. Page de garde, Résumé et Table des matières
 - En-tête institutionnel (UIDT / UFR SET / Département Informatique / MaRT2).
 - Titre du projet, année universitaire, encadrant, placeholders auteurs.
-- Résumé exécutif (problème, approche MLP-S, résultat clé sur Test vs baseline, déploiement API + Streamlit + Docker).
+- Résumé exécutif (problème, approche PMC-S, résultat clé sur Test vs baseline, déploiement API + Streamlit + Docker).
 - Table des matières, liste des figures, liste des tableaux.
 
 ---
@@ -46,7 +46,7 @@
 
 ---
 
-### 3. Conception du MLP et démarche expérimentale *(Rubrique 2 — 6 pts | Étapes B.3, B.4)*
+### 3. Conception du PMC et démarche expérimentale *(Rubrique 2 — 6 pts | Étapes B.3, B.4)*
 - **3.1 Formalisation mathématique du Perceptron Multicouche** :
   - Transformations affines ($z^{(l)} = W^{(l)} a^{(l-1)} + b^{(l)}$), nombre de paramètres entraînables.
   - Fonctions d'activation : comparaison `ReLU` vs `LeakyReLU` (prévention des neurones morts).
@@ -58,7 +58,7 @@
   - Synthèse du rôle et de l'impact de chaque hyperparamètre (`learning_rate`, `batch_size`, `max_epochs`, `patience`, `dropout`, `weight_decay`, `min_recall`).
 - **3.4 Comparaison expérimentale des architectures (Phases 1 → 2 → 3)** :
   - Tableau comparatif des configurations testées (profondeur, largeur, activations, régularisation, nombre de paramètres, métriques sur Validation).
-  - Justification du modèle final retenu : **MLP-S `(32, 16)` `LeakyReLU`, `dropout = 0,05`** (1 057 paramètres) — compromis parcimonie / performance / généralisation.
+  - Justification du modèle final retenu : **PMC-S `(32, 16)` `LeakyReLU`, `dropout = 0,05`** (1 057 paramètres) — compromis parcimonie / performance / généralisation.
   - *Figure* : courbes d'apprentissage (`train_loss` vs `val_loss` et `val_pr_auc` par époque).
 
 ---
@@ -70,8 +70,8 @@
   - **Détermination du seuil de décision optimal** sur Validation (`find_optimal_threshold` : test de tous les seuils uniques, maximisation du $F_1$ sous contrainte `Recall >= min_recall`).
   - *Figures* : courbe Précision-Rappel avec point du seuil optimal ; matrice de confusion sur Test.
 - **4.2 Résultats sur le jeu de Test et comparaison à la Baseline** :
-  - Confrontation **MLP-S** vs **Baseline linéaire (Régression Logistique)** sur des métriques strictement comparables (PR-AUC, Rappel, Précision, $F_1$, ROC-AUC).
-  - Analyse de l'apport de la non-linéarité du MLP par rapport au modèle linéaire.
+  - Confrontation **PMC-S** vs **Baseline linéaire (Régression Logistique)** sur des métriques strictement comparables (PR-AUC, Rappel, Précision, $F_1$, ROC-AUC).
+  - Analyse de l'apport de la non-linéarité du PMC par rapport au modèle linéaire.
 - **4.3 Interprétabilité par importance de permutation** :
   - Principe mathématique de l'importance de permutation (chute de PR-AUC après permutation d'une variable sur Validation/Test).
   - Hiérarchie observée des variables (`HbA1c_level`, `blood_glucose_level`, `age`, `bmi`, etc.).
@@ -90,7 +90,7 @@
   - *Figure* : schéma d'architecture globale (Notebook/Pipeline → Artefacts → API → Streamlit).
 - **5.2 Justification comparative des choix de dépendances (pourquoi celle-ci plutôt qu'une autre)** :
   - Tableau comparatif et argumentation de sobriété technique :
-    - **PyTorch (CPU-only)** *vs TensorFlow/Keras / `sklearn.MLPClassifier` / PyTorch CUDA* : boucle d'entraînement explicite (`zero_grad` → `backward` → `step`) sans boîte noire `model.fit()`, contrôle fin (`BCEWithLogitsLoss`, `AdamW`, `LeakyReLU`, *Dropout*, *Early Stopping* personnalisé) ; choix du **CPU-only** car un MLP de 1 057 paramètres s'entraîne en quelques secondes sur CPU et évite plusieurs Go de bibliothèques CUDA (portabilité + image Docker sobre).
+    - **PyTorch (CPU-only)** *vs TensorFlow/Keras / `sklearn.MLPClassifier` / PyTorch CUDA* : boucle d'entraînement explicite (`zero_grad` → `backward` → `step`) sans boîte noire `model.fit()`, contrôle fin (`BCEWithLogitsLoss`, `AdamW`, `LeakyReLU`, *Dropout*, *Early Stopping* personnalisé) ; choix du **CPU-only** car un PMC de 1 057 paramètres s'entraîne en quelques secondes sur CPU et évite plusieurs Go de bibliothèques CUDA (portabilité + image Docker sobre).
     - **Streamlit** *vs React/Vue/HTML+JS / Gradio / Dash* : évite d'introduire une seconde pile technologique (Node.js/JS) pour l'interface de démonstration ; 100 % Python, ergonomie adaptée aux formulaires tabulaires et découplage natif par appels HTTP vers l'API.
     - **Starlette + Uvicorn** *vs FastAPI / Flask / Django* : FastAPI repose déjà sur Starlette et Pydantic ; utiliser Starlette directement garde le serveur ASGI minimaliste sans surcouche superflue, là où Django est surdimensionné et Flask est WSGI sans validation intégrée.
     - **Pydantic** *vs validation manuelle / Marshmallow* : validation déclarative typée alignée sur Python 3.13 et génération automatique d'erreurs structurées HTTP 422.
@@ -135,7 +135,7 @@
 | :--- | :--- |
 | **B.1** Exploration (variables, cible, distributions, `NaN`/`No Info`, doublons) | Section 2 (2.1–2.4) |
 | **B.2** Split Train/Val/Test, traitement manquants, encodage, normalisation, anti-fuite | Section 2 (2.4–2.5) |
-| **B.3** Conception MLP (couches, neurones, activations, perte, optimiseur, comparaison, régularisation) | Section 3 (3.1–3.4) |
+| **B.3** Conception PMC (couches, neurones, activations, perte, optimiseur, comparaison, régularisation) | Section 3 (3.1–3.4) |
 | **B.4** Entraînement, hyperparamètres, courbes d'apprentissage, évaluation Test, comparaison Baseline | Sections 3 (3.3–3.4) & 4 (4.1–4.2) |
 | **B.5** Sauvegarde modèle, prétraitement, **ordre des variables**, interprétation | Sections 2.5, 4.3 & 5.4 |
 | **B.6** API validant les champs + interface web Streamlit | Section 5 (5.1, 5.4) |

@@ -115,7 +115,7 @@ Charge les variables `DIABETE_*` depuis `.env` et `os.environ` (priorité à `os
 
 ---
 
-### 2.6. `src/diabete_mlp/model.py` — Architecture MLP PyTorch et sérialisation
+### 2.6. `src/diabete_mlp/model.py` — Architecture PMC PyTorch et sérialisation
 - **Types** : `ActivationName = Literal["relu", "leaky_relu"]`, `MLPConfigDict`, `ModelMetadataDict`.
 - **`MLPConfig` (`@dataclass(frozen=True, slots=True)`)** :
   - Champs obligatoires : `hidden_dims`, `activation`, `dropout` (+ `input_dim=15`, `use_batch_norm=False`).
@@ -193,7 +193,7 @@ Toutes les fonctions utilisent l'interface orientée objet (`fig, ax = plt.subpl
 Notebook structuré en **7 étapes** alignées sur le cahier des charges :
 1. **Étape 1** : EDA (audit streaming, déduplication, graphiques de distribution).
 2. **Étape 2** : Prétraitement général + focus MNAR sur `smoking_history = "No Info"` + split stratifié.
-3. **Étape 3** : Conception du MLP et aperçu des architectures candidates.
+3. **Étape 3** : Conception du PMC et aperçu des architectures candidates.
 4. **Étape 4** : Choix des métriques (`4.1`), entraînement Phases 1–3 (`4.2`), vérification expérimentale `"No Info"` (`4.3`), courbes & seuillage (`4.4`), comparaison Baseline & évaluation finale unique sur Test (`4.5`), analyse critique médicale (`4.6`).
 5. **Étape 5** : Importance par permutation groupée, sauvegarde dans `models/` et test de rechargement à $10^{-7}$ près.
 6. **Étape 6** : Cas patients de référence avec probabilité et Z-scores.

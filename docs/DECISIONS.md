@@ -17,11 +17,11 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 
 ---
 
-## DEC-002 — Choix du framework MLP : PyTorch (CPU-only)
+## DEC-002 — Choix du framework PMC : PyTorch (CPU-only)
 - **Date** : 2026-12-20
 - **Statut** : Adoptée
 - **Alternatives considérées** :
-  1. **MLP "maison" en NumPy/SciPy** : très pur fonctionnellement et ultra-léger, mais réinvente la rétropropagation/optimisation et présente un risque de non-conformité stricte vis-à-vis de l'énoncé qui demande TensorFlow/Keras ou PyTorch.
+  1. **PMC "maison" en NumPy/SciPy** : très pur fonctionnellement et ultra-léger, mais réinvente la rétropropagation/optimisation et présente un risque de non-conformité stricte vis-à-vis de l'énoncé qui demande TensorFlow/Keras ou PyTorch.
   2. **TensorFlow / Keras** : conforme à l'énoncé, mais plus lourd en dépendances/Docker et moins adapté au typage strict et au style fonctionnel en Python 3.13.
   3. **PyTorch (CPU-only)** : conforme à l'énoncé, bon support du typage, contrôle fin sur l'architecture, la perte et la boucle d'entraînement, et empreinte raisonnable sans CUDA.
 - **Décision** : Utiliser **PyTorch en variante CPU-only** (`--index-url https://download.pytorch.org/whl/cpu`), en isolant la partie impérative/mutable (entraînement, optimiseur) du reste du code fonctionnel et immuable.
@@ -60,7 +60,7 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 - **Justification** :
   - Préserve l'intégralité des autres variables médicales (`HbA1c_level`, `blood_glucose_level`, `age`, `bmi`).
   - L'audit empirique sur les données dédupliquées confirme un mécanisme **MNAR (*Missing Not At Random*)** : la modalité `"No Info"` présente la moyenne d'âge la plus basse (`32,63` ans), **`38,4 %` de mineurs (`< 18` ans)** (contre `9,8 %` pour `"never"` et `0,3 %` pour `"former"`), et le taux de diabète le plus faible (`4,4 %` contre `9,7 %` pour `"never"` et `17,1 %` pour `"former"`). L'absence d'information porte donc un réel signal démographique et clinique.
-  - **Validation expérimentale (`MLP-M (64, 32)` sur Validation)** : conserver `"No Info"` obtient `PR-AUC = 0.8707` (vs `0.8691` si imputé par `"never"`). Sur le sous-ensemble commun hors `"No Info"` ($n = 9\,475$), le modèle entraîné avec `"No Info"` surpasse aussi le modèle entraîné sans (`PR-AUC = 0.8781`, `F1 = 0.7991` vs `0.8765`, `0.7968`).
+  - **Validation expérimentale (`PMC-M (64, 32)` sur Validation)** : conserver `"No Info"` obtient `PR-AUC = 0.8707` (vs `0.8691` si imputé par `"never"`). Sur le sous-ensemble commun hors `"No Info"` ($n = 9\,475$), le modèle entraîné avec `"No Info"` surpasse aussi le modèle entraîné sans (`PR-AUC = 0.8781`, `F1 = 0.7991` vs `0.8765`, `0.7968`).
 
 ---
 
@@ -72,7 +72,7 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Variables numériques continues (`age`, `bmi`, `HbA1c_level`, `blood_glucose_level`) : **Standardisation Z-score** ($x' = (x - \mu_{\text{train}}) / \sigma_{\text{train}}$) ajustée uniquement sur le Train.
   - Variables déjà binaires (`hypertension`, `heart_disease` ∈ `{0, 1}`) : conservées en `0` / `1`.
 - **Justification** :
-  - Le One-Hot évite d'induire un ordre artificiel entre modalités nominales dans les combinaisons linéaires du MLP.
+  - Le One-Hot évite d'induire un ordre artificiel entre modalités nominales dans les combinaisons linéaires du PMC.
   - Le Z-score conditionne mieux la descente de gradient et résiste mieux aux valeurs extrêmes (ex. `bmi` jusqu'à `95.69`) qu'un MinMaxScaling.
   - Les variables binaires `0`/`1` sont déjà homogènes avec les colonnes One-Hot.
 
@@ -86,7 +86,7 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 
 ---
 
-## DEC-008 — Conception du MLP PyTorch (architecture, perte, activations et régularisation)
+## DEC-008 — Conception du PMC PyTorch (architecture, perte, activations et régularisation)
 - **Date** : 2026-12-23
 - **Statut** : Adoptée
 - **Décision** :
@@ -106,26 +106,26 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 - **Décision** :
   - Ne jamais évaluer uniquement à l'**Accuracy** (biaisée à `91,18 %` par la classe majoritaire).
   - Suivre systématiquement : **Rappel (*Recall*)** (prioritaire pour limiter les Faux Négatifs médicaux), **Précision**, **F1-score**, **ROC-AUC** et **PR-AUC (*Average Precision*)**, ainsi que l'optimisation du seuil de décision $\tau$ sur la Validation.
-  - Comparer le MLP final à une **baseline linéaire** (Régression Logistique `15 → 1`).
+  - Comparer le PMC final à une **baseline linéaire** (Régression Logistique `15 → 1`).
 - **Justification** : Dans un dépistage médical déséquilibré, manquer un patient diabétique (FN) est cliniquement critique ; le couple Précision/Rappel et la PR-AUC mesurent fidèlement la qualité réelle des prédictions.
 
 ---
 
-## DEC-010 — Bilan expérimental sur Validation (4 MLP vs Baseline) et réajustements
+## DEC-010 — Bilan expérimental sur Validation (4 PMC vs Baseline) et réajustements
 - **Date** : 2026-12-23
 - **Statut** : Adoptée
 - **Parcours & Résultats observés sur Validation** (`max_epochs=50`, `patience=8`, `batch_size=256`, `lr=1e-3`, `weight_decay=1e-4`) :
   - Baseline Régression Logistique (`16` params) : `PR-AUC = 0.7969`, `F1 = 0.7107`, `Rappel = 0.6088`, `Précision = 0.8535`, `seuil = 0.486`
-  - `MLP-S (32, 16) ReLU` (`1 057` params, best epoch `48/50`) : `PR-AUC = 0.8700`, `F1 = 0.7974`, `Rappel = 0.6866`, `Précision = 0.9510`, `seuil = 0.385`
-  - `MLP-M (64, 32) ReLU` (`3 137` params, best epoch `29/37`) : **`PR-AUC = 0.8707`**, `F1 = 0.7973`, `Rappel = 0.6905`, `Précision = 0.9431`, `seuil = 0.340`
-  - `MLP-M (64, 32) LeakyReLU` (`3 137` params, best epoch `38/46`) : `PR-AUC = 0.8699`, `F1 = 0.7972`, `Rappel = 0.6779`, `Précision = 0.9675`, `seuil = 0.364`
-  - `MLP-L (128, 64, 32) BN+LeakyReLU` (`12 865` params, best epoch `36/44`) : `PR-AUC = 0.8660`, `F1 = 0.7924`, `Rappel = 0.7062`, `Précision = 0.9026`, `seuil = 0.334`
+  - `PMC-S (32, 16) ReLU` (`1 057` params, best epoch `48/50`) : `PR-AUC = 0.8700`, `F1 = 0.7974`, `Rappel = 0.6866`, `Précision = 0.9510`, `seuil = 0.385`
+  - `PMC-M (64, 32) ReLU` (`3 137` params, best epoch `29/37`) : **`PR-AUC = 0.8707`**, `F1 = 0.7973`, `Rappel = 0.6905`, `Précision = 0.9431`, `seuil = 0.340`
+  - `PMC-M (64, 32) LeakyReLU` (`3 137` params, best epoch `38/46`) : `PR-AUC = 0.8699`, `F1 = 0.7972`, `Rappel = 0.6779`, `Précision = 0.9675`, `seuil = 0.364`
+  - `PMC-L (128, 64, 32) BN+LeakyReLU` (`12 865` params, best epoch `36/44`) : `PR-AUC = 0.8660`, `F1 = 0.7924`, `Rappel = 0.7062`, `Précision = 0.9026`, `seuil = 0.334`
 - **Enseignements tirés** :
-  1. Le MLP surpasse nettement la baseline linéaire (`+0.074` de PR-AUC et `+0.087` de F1), confirmant l'existence de relations non linéaires.
+  1. Le PMC surpasse nettement la baseline linéaire (`+0.074` de PR-AUC et `+0.087` de F1), confirmant l'existence de relations non linéaires.
   2. Sur 15 variables tabulaires, les architectures compactes (`64→32`, `32→16`) généralisent mieux que `128→64→32` avec BatchNorm (plus sobre et meilleur score).
   3. Le seuil maximisant le F1 se situe autour de `0.34–0.38` (inférieur à `0.50` du fait du déséquilibre), avec une Précision très haute (`~94–97 %`) et un Rappel autour de `~68–69 %`.
 - **Réajustements retenus** :
-  - Retenir `MLP-M (64, 32)` (et `MLP-S (32, 16)`) comme candidates principales, en écartant les architectures trop larges.
+  - Retenir `PMC-M (64, 32)` (et `PMC-S (32, 16)`) comme candidates principales, en écartant les architectures trop larges.
   - Tester dans le notebook l'impact de `pos_weight` et d'une contrainte de Rappel minimal (ex. `min_recall=0.80`) pour le choix du seuil $\tau$ sur Validation avant l'évaluation finale unique sur le jeu de Test.
 
 ---
@@ -138,14 +138,14 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - Unifier l'évaluation de validation par *epoch* en une seule passe avant sous `torch.inference_mode()`.
   - Utiliser `scipy.special.expit` et `torch.sigmoid` natifs, et vectoriser l'encodage One-Hot en NumPy sans boucle `for`.
   - Conserver volontairement `PreprocessorState` (JSON pur) plutôt que `ColumnTransformer` + `pickle` pour garder l'image Docker de l'API sobre (sans `scikit-learn`) et indépendante des versions.
-- **Justification** : Réduit l'entraînement CPU de `MLP-M` à `~0,94 s/epoch` (`41,27 s` pour `44` epochs) tout en respectant strictement l'immuabilité et la sobriété des dépendances.
+- **Justification** : Réduit l'entraînement CPU de `PMC-M` à `~0,94 s/epoch` (`41,27 s` pour `44` epochs) tout en respectant strictement l'immuabilité et la sobriété des dépendances.
 
 ---
 
 ## DEC-012 — Étude de `pos_weight` et arbitrage Précision / Rappel par seuillage
 - **Date** : 2026-12-23
 - **Statut** : En arbitrage (compromis à figer avant Test)
-- **Résultats observés sur Validation (`MLP-M (64, 32) ReLU`, `14 422` patients dont `1 273` diabétiques)** :
+- **Résultats observés sur Validation (`PMC-M (64, 32) ReLU`, `14 422` patients dont `1 273` diabétiques)** :
   - **Impact de `pos_weight`** :
     - `pos_weight = None` : `PR-AUC = 0.8706` (seuil F1-max `0.339`, `R = 0.6984`, `P = 0.9280`, `F1 = 0.7970`, `FN = 384`, `FP = 69`)
     - `pos_weight = 3.0` : `PR-AUC = 0.8704` (seuil F1-max `0.605`, `R = 0.6984`, `P = 0.9299`, `F1 = 0.7977`, `FN = 384`, `FP = 67`)
@@ -174,7 +174,7 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 ## DEC-014 — Évaluation finale sur Test et permutation groupée pour l'interprétabilité
 - **Date** : 2026-12-23
 - **Statut** : Adoptée
-- **Résultats finaux observés sur le jeu de Test (`14 422` patients, `MLP-M (64, 32) ReLU`, `pos_weight=None`, seuil `τ = 0.3389`)** :
+- **Résultats finaux observés sur le jeu de Test (`14 422` patients, `PMC-M (64, 32) ReLU`, `pos_weight=None`, seuil `τ = 0.3389`)** :
   - `PR-AUC = 0.8863` | `ROC-AUC = 0.9775` | `F1 = 0.8154` | `Rappel = 0.7311` | `Précision = 0.9217` | `Accuracy = 0.9708` (`VP=930, FP=79, FN=342, VN=13071`).
 - **Décision sur l'interprétabilité** : Remplacer la permutation colonne par colonne par `compute_grouped_permutation_importance` (permutation simultanée des groupes One-Hot `gender_*` et `smoking_*`).
 - **Justification** : Élimine l'artefact qui gonflait artificiellement les modalités fréquentes (`gender_Female`, `smoking_No Info`) par vecteurs One-Hot incohérents, et restitue la hiérarchie médicale réelle : `HbA1c_level (0.5043) > blood_glucose_level (0.4329) > age (0.0523) > bmi (0.0307) > heart_disease (0.0056) > smoking_history (0.0040) > hypertension (0.0028) > gender (0.0012)`.
@@ -191,16 +191,16 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 
 ---
 
-## DEC-016 — Hypothèse de parcimonie : optimisation de `MLP-S (32, 16)` (`1 057` paramètres)
+## DEC-016 — Hypothèse de parcimonie : optimisation de `PMC-S (32, 16)` (`1 057` paramètres)
 - **Date** : 2026-12-24
 - **Statut** : Adoptée
-- **Constat** : Sur Validation, `MLP-S (32, 16) ReLU` (`1 057` paramètres, `PR-AUC = 0.8709`, `F1 = 0.7955`) est quasiment à égalité avec `MLP-M (64, 32) LeakyReLU` (`3 137` paramètres, `PR-AUC = 0.8711`, `F1 = 0.7987`), tout en étant **3× plus compact** et en s'arrêtant à `ep=45/50` (proche du plafond de 50 epochs).
+- **Constat** : Sur Validation, `PMC-S (32, 16) ReLU` (`1 057` paramètres, `PR-AUC = 0.8709`, `F1 = 0.7955`) est quasiment à égalité avec `PMC-M (64, 32) LeakyReLU` (`3 137` paramètres, `PR-AUC = 0.8711`, `F1 = 0.7987`), tout en étant **3× plus compact** et en s'arrêtant à `ep=45/50` (proche du plafond de 50 epochs).
 - **Résultats de l'affinage (`max_epochs=80`, `patience=10`, `LeakyReLU`)** :
   - `dropout=0.1` (`ep=38/48`) : `PR-AUC = 0.8708`, `F1 = 0.7961`, `R = 0.7054`, `P = 0.9135`
   - **`dropout=0.05` (`ep=45/55`)** : **`PR-AUC = 0.8714`**, **`F1 = 0.8000`**, `R = 0.6944`, **`P = 0.9434`**
   - `dropout=0.0` (`ep=60/70`) : `PR-AUC = 0.8692`, `F1 = 0.7954`, `R = 0.7038`, `P = 0.9143`
   - `dropout=0.05, lr=2e-3` (`ep=30/40`) : `PR-AUC = 0.8703`, `F1 = 0.7971`, `R = 0.7007`, `P = 0.9244`
-- **Décision** : Retenir **`MLP-S (32, 16) LeakyReLU (dropout=0.05)`** comme modèle final (`1 057` paramètres), tout en **conservant les deux phases comparatives** dans le notebook pour documenter la démarche expérimentale (exploration large → affinage par parcimonie).
+- **Décision** : Retenir **`PMC-S (32, 16) LeakyReLU (dropout=0.05)`** comme modèle final (`1 057` paramètres), tout en **conservant les deux phases comparatives** dans le notebook pour documenter la démarche expérimentale (exploration large → affinage par parcimonie).
 
 ---
 
@@ -208,15 +208,15 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
 - **Date** : 2026-12-24
 - **Statut** : Adoptée
 - **Phase 3 (micro-architectures sur Validation, `LeakyReLU`, `max_epochs=80`, `patience=10`)** :
-  - `MLP-XS (32,)` (`545` params, `drop=0.05`) : `Val PR-AUC = 0.8709`, `F1 = 0.8005`
-  - `MLP-XS (16, 8)` (`401` params, `drop=0.05`) : `Val PR-AUC = 0.8725`, `F1 = 0.8011` (`R = 0.7023`, `P = 0.9322`)
-  - `MLP-XS (16, 8)` (`401` params, `drop=0.0`) : `Val PR-AUC = 0.8649`, `F1 = 0.7955`
-  - `MLP-XXS (16,)` (`273` params, `drop=0.0`) : `Val PR-AUC = 0.8371`, `F1 = 0.7591` (**mur de sous-apprentissage** confirmant la nécessité de 2 couches cachées).
+  - `PMC-XS (32,)` (`545` params, `drop=0.05`) : `Val PR-AUC = 0.8709`, `F1 = 0.8005`
+  - `PMC-XS (16, 8)` (`401` params, `drop=0.05`) : `Val PR-AUC = 0.8725`, `F1 = 0.8011` (`R = 0.7023`, `P = 0.9322`)
+  - `PMC-XS (16, 8)` (`401` params, `drop=0.0`) : `Val PR-AUC = 0.8649`, `F1 = 0.7955`
+  - `PMC-XXS (16,)` (`273` params, `drop=0.0`) : `Val PR-AUC = 0.8371`, `F1 = 0.7591` (**mur de sous-apprentissage** confirmant la nécessité de 2 couches cachées).
 - **Comparatif des modèles optimaux des Phases 1 à 3 sur le jeu de Test (`14 422` patients)** :
-  - Phase 1 (`MLP-M (64, 32) Leaky drop=0.2`, `3 137` params) : `Test PR-AUC = 0.8861`, `ROC-AUC = 0.9773`, `F1 = 0.8157`, `R = 0.7256`, `P = 0.9314`
-  - **Phase 2 (`MLP-S (32, 16) Leaky drop=0.05`, `1 057` params)** : **`Test PR-AUC = 0.8848`**, **`ROC-AUC = 0.9772`**, **`F1 = 0.8157`**, **`R = 0.7272`**, **`P = 0.9287`** (`Acc = 0.9710`, `thr = 0.3516`)
-  - Phase 3 (`MLP-XS (16, 8) Leaky drop=0.05`, `401` params) : `Test PR-AUC = 0.8841`, `ROC-AUC = 0.9770`, `F1 = 0.8063`, `R = 0.7264`, `P = 0.9059`
-- **Décision** : Confirmer **`MLP-S (32, 16) LeakyReLU, dropout=0.05` (`1 057` paramètres)** comme modèle final sauvegardé dans `models/` : il conserve exactement le meilleur `Test F1 (0.8157)` et le meilleur `Test Rappel (0.7272)` avec 3× moins de paramètres que `MLP-M`, tandis que `MLP-XS (16, 8)` cède ~1 point de F1 sur Test.
+  - Phase 1 (`PMC-M (64, 32) Leaky drop=0.2`, `3 137` params) : `Test PR-AUC = 0.8861`, `ROC-AUC = 0.9773`, `F1 = 0.8157`, `R = 0.7256`, `P = 0.9314`
+  - **Phase 2 (`PMC-S (32, 16) Leaky drop=0.05`, `1 057` params)** : **`Test PR-AUC = 0.8848`**, **`ROC-AUC = 0.9772`**, **`F1 = 0.8157`**, **`R = 0.7272`**, **`P = 0.9287`** (`Acc = 0.9710`, `thr = 0.3516`)
+  - Phase 3 (`PMC-XS (16, 8) Leaky drop=0.05`, `401` params) : `Test PR-AUC = 0.8841`, `ROC-AUC = 0.9770`, `F1 = 0.8063`, `R = 0.7264`, `P = 0.9059`
+- **Décision** : Confirmer **`PMC-S (32, 16) LeakyReLU, dropout=0.05` (`1 057` paramètres)** comme modèle final sauvegardé dans `models/` : il conserve exactement le meilleur `Test F1 (0.8157)` et le meilleur `Test Rappel (0.7272)` avec 3× moins de paramètres que `PMC-M`, tandis que `PMC-XS (16, 8)` cède ~1 point de F1 sur Test.
 
 ---
 
@@ -252,6 +252,22 @@ Ce fichier trace chronologiquement les choix techniques, méthodologiques et arc
   - **Contrat unique validé au runtime** : enrichir `PatientInput` (`schema.py`) avec `Annotated[..., Field(...)]` et `TypeAdapter(PatientInput)`, supprimant la classe dupliquée `PredictRequest` dans `api/main.py` ainsi que les `typing.cast` non vérifiés lors du parsing CSV dans `preprocessing.py`.
   - **Source unique de vérité** : conserver le seuil $\tau$ uniquement dans `model_meta.json` (retiré d'`interpretation.json`), et retirer les catégories constantes `gender_categories` / `smoking_categories` de `preprocessor.json`.
   - **Suppression du code mort et des redondances** : retrait de `pos_weight` (`train.py`), de `scipy` (`requirements.txt`), du double entraînement `LogisticRegression` dans le notebook, des défauts obsolètes de `MLPConfig` / `compute_binary_metrics`, des copies mémoire inutiles (`_as_cpu_tensor`, `_fit_from_numeric`), et ajout de `.dockerignore` pour exclure `__pycache__` de l'image Docker.
-  - **Réordonnancement du notebook (`Étape 4.3`)** : déplacement de la vérification expérimentale `"No Info"` après la sélection de l'architecture (exécutée avec `MLP-S (32, 16) LeakyReLU, dropout=0.05` : `PR-AUC = 0.8714`, `F1 = 0.8000` vs `0.8694`/`0.7965` si imputé par `"never"`, et `0.8779`/`0.8013` vs `0.8765`/`0.7965` hors `"No Info"`).
+  - **Réordonnancement du notebook (`Étape 4.3`)** : déplacement de la vérification expérimentale `"No Info"` après la sélection de l'architecture (exécutée avec `PMC-S (32, 16) LeakyReLU, dropout=0.05` : `PR-AUC = 0.8714`, `F1 = 0.8000` vs `0.8694`/`0.7965` si imputé par `"never"`, et `0.8779`/`0.8013` vs `0.8765`/`0.7965` hors `"No Info"`).
 - **Justification** : Aligne rigoureusement l'implémentation sur le protocole scientifique (zéro évaluation prématurée du Test) et élimine toute duplication d'état ou de contrat.
+
+---
+
+## DEC-021 — Validation multi-graines et sensibilité aux planificateurs de taux d'apprentissage
+- **Date** : 2026-12-27
+- **Statut** : Adoptée
+- **Protocole (Validation seule, 3 graines `42, 7, 123` = 18 entraînements)** :
+  - `PMC-S (32, 16) Réf` (`ep=80, pat=10`, taux fixe) : `PR-AUC = 0.8703 ± 0.0010` | `F1 = 0.7983 ± 0.0033`
+  - `PMC-S (32, 16) Plafond élargi` (`ep=120, pat=12`, taux fixe) : `PR-AUC = 0.8701 ± 0.0012` | `F1 = 0.7993 ± 0.0019`
+  - `PMC-S (32, 16) + ReduceLROnPlateau` (`ep=120, pat=12, factor=0.5`) : `PR-AUC = 0.8701 ± 0.0010` | `F1 = 0.7997 ± 0.0009`
+  - `PMC-S (32, 16) + CosineAnnealingLR` (`ep=80, pat=12`) : `PR-AUC = 0.8699 ± 0.0003` | `F1 = 0.7963 ± 0.0008`
+  - `PMC-M (64, 32) + ReduceLROnPlateau` (`ep=120, pat=12`) : `PR-AUC = 0.8704 ± 0.0007` | `F1 = 0.7986 ± 0.0027`
+  - `PMC-XS (16, 8) + ReduceLROnPlateau` (`ep=120, pat=12`) : `PR-AUC = 0.8684 ± 0.0042` | `F1 = 0.7941 ± 0.0059`
+- **Décision** : Conserver `src/` et `models/` inchangés (`PMC-S (32, 16) Leaky ReLU, dropout=0.05` à taux fixe `1e-3`).
+- **Justification** : Les planificateurs et l'élargissement du plafond d'époques n'apportent que des écarts négligeables (`+0.0014` de F1, dans l'écart-type), mais l'étude multi-graines confirme rigoureusement que `PMC-XS (16, 8)` souffre d'une variance 4× à 6× plus élevée et que `PMC-M (64, 32)` n'apporte aucun gain significatif malgré 3× plus de paramètres.
+
 

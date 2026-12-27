@@ -1,21 +1,61 @@
-\section{Conception du MLP et démarche expérimentale}
+\section{Conception du PMC et démarche expérimentale}
 \label{sec:mlp}
 
 \subsection{Formalisation mathématique et justifications architecturales}
-Un MLP réalise une composition de transformations affines et de fonctions d'activation non linéaires. Pour un vecteur d'entrée prétraité $\mathbf{x} \in \mathbb{R}^{15}$, chaque couche cachée $l \in \{1, \dots, L\}$ calcule :
+Un PMC réalise une succession de transformations affines suivies de non-linéarités. Pour un patient représenté par son vecteur d'entrée prétraité $\mathbf{x} \in \mathbb{R}^{15}$, chaque couche cachée $l \in \{1, \dots, L\}$ de largeur $n_l$ (avec $n_0 = 15$) calcule :
 \begin{equation}
     \mathbf{z}^{(l)} = \mathbf{W}^{(l)} \mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}, \qquad \mathbf{a}^{(l)} = \phi\big(\mathbf{z}^{(l)}\big), \qquad \mathbf{a}^{(0)} = \mathbf{x},
 \end{equation}
-suivie durant l'apprentissage d'un masquage stochastique de régularisation par abandon aléatoire de neurones (\textit{dropout}). La couche de sortie produit un score linéaire brut (logit) scalaire $z = \mathbf{w}_{\text{out}}^{\top} \mathbf{a}^{(L)} + b_{\text{out}} \in \mathbb{R}$, converti en probabilité estimée par la fonction sigmoïde $\hat{p} = \sigma(z) = \frac{1}{1 + e^{-z}}$.
+où :
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt, topsep=3pt]
+    \item $\mathbf{a}^{(l-1)} \in \mathbb{R}^{n_{l-1}}$ est le vecteur issu de la couche précédente (avec $\mathbf{a}^{(0)} = \mathbf{x}$ en entrée) ;
+    \item $\mathbf{W}^{(l)} \in \mathbb{R}^{n_l \times n_{l-1}}$ est la matrice des poids synaptiques reliant la couche $l-1$ à la couche $l$ ;
+    \item $\mathbf{b}^{(l)} \in \mathbb{R}^{n_l}$ est le vecteur des biais de la couche $l$ ;
+    \item $\mathbf{z}^{(l)} \in \mathbb{R}^{n_l}$ est le vecteur des scores linéaires (pré-activations) avant non-linéarité ;
+    \item $\phi$ est la fonction d'activation non linéaire, appliquée séparément à chaque coordonnée de $\mathbf{z}^{(l)}$ pour produire le vecteur d'activations $\mathbf{a}^{(l)} \in \mathbb{R}^{n_l}$.
+\end{itemize}
+Durant l'entraînement uniquement, un masquage stochastique par abandon aléatoire de neurones (mettant à zéro chaque coordonnée de $\mathbf{a}^{(l)}$ avec probabilité $p$ et multipliant les coordonnées conservées par $(1-p)^{-1}$ afin de préserver la moyenne en évaluation) est appliqué après l'activation. Enfin, la couche de sortie calcule un score linéaire brut (logit) scalaire $z = \mathbf{w}_{\text{out}}^{\top} \mathbf{a}^{(L)} + b_{\text{out}} \in \mathbb{R}$ (où $\mathbf{w}_{\text{out}} \in \mathbb{R}^{n_L}$ désigne les poids de sortie et $b_{\text{out}} \in \mathbb{R}$ le biais scalaire), converti en probabilité estimée par la fonction sigmoïde $\hat{p} = \sigma(z) = \frac{1}{1 + e^{-z}} \in (0, 1)$.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.45cm and 1.35cm,
+    inp/.style={rectangle, rounded corners=4pt, draw=blue!60!black, fill=blue!6, align=center, font=\footnotesize, minimum width=2.3cm, inner sep=4pt},
+    sumbox/.style={rectangle, rounded corners=5pt, draw=orange!75!black, fill=orange!9, align=center, font=\small, inner sep=6pt, minimum height=1.5cm},
+    actbox/.style={rectangle, rounded corners=5pt, draw=teal!70!black, fill=teal!8, align=center, font=\small, inner sep=6pt, minimum height=1.5cm},
+    outbox/.style={rectangle, rounded corners=4pt, draw=green!55!black, fill=green!7, align=center, font=\footnotesize, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75}
+]
+    \node[inp] (x2) {HbA1c ($x_2$)};
+    \node[inp, above=0.4cm of x2] (x1) {Âge ($x_1$)};
+    \node[inp, below=0.4cm of x2] (x3) {Glycémie ($x_3, \dots, x_{15}$)};
+
+    \node[sumbox, right=1.8cm of x2] (sum) {\textbf{Somme pondérée + Biais}\\$z = \sum_i w_i x_i + b$\\{\footnotesize \textit{Score brut du neurone}}};
+    \node[actbox, right=1.0cm of sum] (act) {\textbf{Activation Leaky ReLU}\\$a = \phi(z)$\\{\footnotesize $>0$ : intact $|$ $<0$ : $\times 0{,}01$}};
+    \node[outbox, right=0.9cm of act] (out) {\textbf{Signal transmis}\\$a$\\{\footnotesize vers couche suivante}};
+
+    \draw[arr] (x1.east) -- node[above, sloped, font=\scriptsize] {$\times w_1$ (poids)} (sum.west);
+    \draw[arr] (x2.east) -- node[above, font=\scriptsize] {$\times w_2$} (sum.west);
+    \draw[arr] (x3.east) -- node[below, sloped, font=\scriptsize] {$\times w_3 \dots$} (sum.west);
+    \draw[arr] (sum) -- (act);
+    \draw[arr] (act) -- (out);
+\end{tikzpicture}%
+}
+\caption{Fonctionnement d'un neurone artificiel : pondération des variables cliniques, décalage par le biais et activation non linéaire.}
+\label{fig:neuron_zoom}
+\end{figure}
+
+Concrètement, chaque neurone de la première couche agit comme un détecteur spécialisé qui attribue plus ou moins d'importance à chacune des 15 mesures du patient (via ses poids), ajuste son seuil de sensibilité grâce au biais, puis applique l'activation non linéaire. La deuxième couche combine ensuite ces indices intermédiaires pour repérer des profils plus complexes (par exemple l'association d'un âge avancé et d'une HbA1c élevée), et ainsi de suite d'une couche cachée à l'autre, avant que le neurone de sortie ne résume l'ensemble en une probabilité comprise entre $0\,\%$ et $100\,\%$.
 
 \begin{itemize}[leftmargin=1.5em]
     \item \textbf{Fonctions d'activation (\textit{Leaky ReLU} face à \textit{ReLU}, Sigmoïde et Tangente hyperbolique)} : les activations bornées (Sigmoïde, Tangente hyperbolique) saturent aux extrêmes et provoquent une disparition du gradient. L'unité linéaire rectifiée à pente faible (\textit{Leaky ReLU}, $\phi(u) = \max(u, \alpha u)$ avec $\alpha = 0{,}01$) évite ce blocage tout en conservant un gradient non nul pour $u < 0$, prévenant ainsi le phénomène de neurones morts de la fonction ReLU classique sur un réseau compact.
     \item \textbf{Initialisation des poids} : les poids des couches cachées suivent une loi normale de Kaiming/He calibrée pour \textit{Leaky ReLU}, et la couche de sortie une initialisation de Xavier/Glorot (biais initialisés à $0$).
-    \item \textbf{Fonction de perte (entropie croisée binaire sur logits face à l'erreur quadratique moyenne)} : l'erreur quadratique moyenne (MSE) pénalise faiblement les prédictions confiantes mais fausses en classification probabiliste. Nous retenons l'entropie croisée binaire (BCE) évaluée directement sur le logit brut via l'identité numérique :
+    \item \textbf{Fonction de perte (entropie croisée binaire sur logits face à l'erreur quadratique moyenne)} : l'erreur quadratique moyenne (MSE) pénalise faiblement les prédictions confiantes mais fausses en classification probabiliste. Pour une cible $y \in \{0, 1\}$, nous retenons l'entropie croisée binaire (BCE) évaluée directement sur le logit brut via l'identité numérique :
     \begin{equation}
-        \mathcal{L}(z, y) = \max(z, 0) - z y + \log\big(1 + e^{-|z|}\big),
+        \mathcal{L}(z, y) = \max(z, 0) - z y + \ln\big(1 + e^{-|z|}\big),
     \end{equation}
-    qui évite les erreurs d'arrondi de $\log(\sigma(z))$ et garantit la stabilité numérique. Une pondération des exemples positifs dans la perte (facteurs $3{,}0$ et $5{,}0$) a été testée : comme elle n'améliorait pas la discrimination globale (aire sous la courbe Précision-Rappel, ou PR-AUC, de $0{,}8704$ et $0{,}8690$ contre $0{,}8706$ sans pondération) et décalait artificiellement les probabilités vers le haut, la perte non pondérée a été retenue pour préserver la calibration probabiliste.
+    équivalente à $-y \ln \sigma(z) - (1-y)\ln\big(1-\sigma(z)\big)$, mais qui évite les erreurs d'arrondi de $\ln(\sigma(z))$ et garantit la stabilité numérique. Une pondération des exemples positifs dans la perte (facteurs $3{,}0$ et $5{,}0$) a été testée : comme elle n'améliorait pas la discrimination globale (aire sous la courbe Précision-Rappel, ou PR-AUC, de $0{,}8704$ et $0{,}8690$ contre $0{,}8706$ sans pondération) et décalait artificiellement les probabilités vers le haut, la perte non pondérée a été retenue pour préserver la calibration probabiliste.
     \item \textbf{Algorithme d'optimisation (\textit{AdamW} face à SGD et Adam classique)} : la descente de gradient stochastique simple (SGD) converge plus lentement sur des variables tabulaires hétérogènes. Nous retenons \textit{AdamW}~\cite{loshchilov2019}, qui adapte le pas d'apprentissage grâce aux moments d'ordre 1 et 2 tout en appliquant une \textbf{décroissance des poids découplée} : contrairement à la régularisation $L_2$ classique ajoutée à la fonction de perte (dont le gradient dans Adam est divisé par l'écart-type adaptatif $\sqrt{v_t}$ et se trouve donc affaibli sur les poids à forts gradients), la décroissance des poids découplée applique un amortissement multiplicatif direct sur les paramètres, indépendamment des moments adaptatifs.
 \end{itemize}
 
@@ -44,9 +84,9 @@ Contrainte de Rappel minimal & $0{,}0$ & Borne inférieure imposée lors de la s
 \subsection{Démarche expérimentale en trois phases}
 Plutôt que de figer une topologie arbitraire, la conception a suivi une démarche expérimentale progressive en trois phases sur l'ensemble de validation (Tableau~\ref{tab:phases}) :
 \begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Phase 1 --- Exploration des architectures} (plafond de 50 époques, patience de 8) : quatre topologies en entonnoir ont été comparées. L'architecture profonde \textbf{MLP-L (128, 64, 32)} avec normalisation par lots (BN) et 12\,865 paramètres obtient la moins bonne PR-AUC ($0{,}8649$, $F_1 = 0{,}7908$), montrant qu'un espace tabulaire à 15 dimensions ne justifie ni une grande profondeur ni la normalisation par lots. À l'inverse, \textbf{MLP-M (64, 32) Leaky ReLU} (3\,137 paramètres, $\text{PR-AUC} = 0{,}8711$, $F_1 = 0{,}7987$) et \textbf{MLP-S (32, 16) ReLU} (1\,057 paramètres, $\text{PR-AUC} = 0{,}8709$, $F_1 = 0{,}7955$) obtiennent des performances quasi identiques, bien que MLP-S reste bridé par le plafond de 50 époques (arrêt à 45/50).
-    \item \textbf{Phase 2 --- Affinage par parcimonie sur MLP-S (32, 16) Leaky ReLU} (plafond relevé à 80 époques, patience de 10) : afin de retenir le plus petit modèle fiable, trois taux d'abandon aléatoire ont été comparés ($0{,}10$, $0{,}05$ et $0{,}00$). Le taux \textbf{$0{,}05$} atteint le meilleur compromis capacité/stabilité ($\text{PR-AUC} = 0{,}8714$, $F_1 = 0{,}8000$, Rappel $= 0{,}6944$, Précision $= 0{,}9434$, convergence à l'époque 45 sur 55), surpassant le modèle sans abandon ($0{,}8692$) et celui à $0{,}10$ ($0{,}8708$).
-    \item \textbf{Phase 3 --- Étude de sensibilité du plancher de capacité (hors sélection)} : pour vérifier jusqu'où réduire le réseau sans dégradation, trois micro-architectures ont été testées : \textbf{MLP-XS (32,)} à une couche (545 paramètres, $\text{PR-AUC} = 0{,}8709$, mais convergence lente à 77/80 époques), \textbf{MLP-XS (16, 8)} (401 paramètres, $\text{PR-AUC} = 0{,}8725$ sur validation, mais qui cède près d'un point de $F_1$ en vérification comparative sur test : $0{,}8063$ contre $0{,}8157$), et \textbf{MLP-XXS (16,)} (273 paramètres), qui se heurte à un mur de sous-apprentissage ($\text{PR-AUC} = 0{,}8371$, $F_1 = 0{,}7591$). Ces résultats confirment la nécessité de deux couches cachées et valident définitivement \textbf{MLP-S (32, 16) Leaky ReLU (0,05)}.
+    \item \textbf{Phase 1 --- Exploration des architectures} (plafond de 50 époques, patience de 8) : quatre topologies en entonnoir ont été comparées. L'architecture profonde \textbf{PMC-L (128, 64, 32)} avec normalisation par lots (BN) et 12\,865 paramètres obtient la moins bonne PR-AUC ($0{,}8649$, $F_1 = 0{,}7908$), montrant qu'un espace tabulaire à 15 dimensions ne justifie ni une grande profondeur ni la normalisation par lots. À l'inverse, \textbf{PMC-M (64, 32) Leaky ReLU} (3\,137 paramètres, $\text{PR-AUC} = 0{,}8711$, $F_1 = 0{,}7987$) et \textbf{PMC-S (32, 16) ReLU} (1\,057 paramètres, $\text{PR-AUC} = 0{,}8709$, $F_1 = 0{,}7955$) obtiennent des performances quasi identiques, bien que PMC-S reste bridé par le plafond de 50 époques (arrêt à 45/50).
+    \item \textbf{Phase 2 --- Affinage par parcimonie sur PMC-S (32, 16) Leaky ReLU} (plafond relevé à 80 époques, patience de 10) : afin de retenir le plus petit modèle fiable, trois taux d'abandon aléatoire ont été comparés ($0{,}10$, $0{,}05$ et $0{,}00$). Le taux \textbf{$0{,}05$} atteint le meilleur compromis capacité/stabilité ($\text{PR-AUC} = 0{,}8714$, $F_1 = 0{,}8000$, Rappel $= 0{,}6944$, Précision $= 0{,}9434$, convergence à l'époque 45 sur 55), surpassant le modèle sans abandon ($0{,}8692$) et celui à $0{,}10$ ($0{,}8708$).
+    \item \textbf{Phase 3 --- Étude de sensibilité du plancher de capacité (hors sélection)} : pour vérifier jusqu'où réduire le réseau sans dégradation, trois micro-architectures ont été testées : \textbf{PMC-XS (32,)} à une couche (545 paramètres, $\text{PR-AUC} = 0{,}8709$, mais convergence lente à 77/80 époques), \textbf{PMC-XS (16, 8)} (401 paramètres, $\text{PR-AUC} = 0{,}8725$ sur validation, mais qui cède près d'un point de $F_1$ en vérification comparative sur test : $0{,}8063$ contre $0{,}8157$), et \textbf{PMC-XXS (16,)} (273 paramètres), qui se heurte à un mur de sous-apprentissage ($\text{PR-AUC} = 0{,}8371$, $F_1 = 0{,}7591$). Ces résultats confirment la nécessité de deux couches cachées et valident définitivement \textbf{PMC-S (32, 16) Leaky ReLU (0,05)}.
 \end{enumerate}
 
 \begin{table}[H]
@@ -62,29 +102,56 @@ Plutôt que de figer une topologie arbitraire, la conception a suivi une démarc
 \midrule
 \multicolumn{8}{c}{\textbf{Phase 1 --- Exploration des architectures}} \\
 \midrule
-MLP-S (32, 16) & ReLU (abandon 0,10) & 1\,057 & 45 / 50 & 0,8709 & 0,7955 & 0,7015 & 0,9187 \\
-MLP-M (64, 32) & ReLU (abandon 0,20) & 3\,137 & 36 / 44 & 0,8706 & 0,7970 & 0,6984 & 0,9280 \\
-MLP-M (64, 32) & Leaky ReLU (abandon 0,20) & 3\,137 & 32 / 40 & 0,8711 & 0,7987 & 0,6889 & 0,9502 \\
-MLP-L (128, 64, 32) & BN + Leaky ReLU (0,20) & 12\,865 & 24 / 32 & 0,8649 & 0,7908 & 0,6889 & 0,9280 \\
+PMC-S (32, 16) & ReLU (abandon 0,10) & 1\,057 & 45 / 50 & 0,8709 & 0,7955 & 0,7015 & 0,9187 \\
+PMC-M (64, 32) & ReLU (abandon 0,20) & 3\,137 & 36 / 44 & 0,8706 & 0,7970 & 0,6984 & 0,9280 \\
+PMC-M (64, 32) & Leaky ReLU (abandon 0,20) & 3\,137 & 32 / 40 & 0,8711 & 0,7987 & 0,6889 & 0,9502 \\
+PMC-L (128, 64, 32) & BN + Leaky ReLU (0,20) & 12\,865 & 24 / 32 & 0,8649 & 0,7908 & 0,6889 & 0,9280 \\
 \midrule
-\multicolumn{8}{c}{\textbf{Phase 2 --- Affinage par parcimonie sur MLP-S (32, 16) Leaky ReLU}} \\
+\multicolumn{8}{c}{\textbf{Phase 2 --- Affinage par parcimonie sur PMC-S (32, 16) Leaky ReLU}} \\
 \midrule
-MLP-S (32, 16) & Leaky ReLU (abandon 0,10) & 1\,057 & 38 / 48 & 0,8708 & 0,7961 & 0,7054 & 0,9135 \\
-\textbf{MLP-S (32, 16) retenu} & \textbf{Leaky ReLU (abandon 0,05)} & \textbf{1\,057} & \textbf{45 / 55} & \textbf{0,8714} & \textbf{0,8000} & \textbf{0,6944} & \textbf{0,9434} \\
-MLP-S (32, 16) & Leaky ReLU (abandon 0,00) & 1\,057 & 60 / 70 & 0,8692 & 0,7954 & 0,7038 & 0,9143 \\
+PMC-S (32, 16) & Leaky ReLU (abandon 0,10) & 1\,057 & 38 / 48 & 0,8708 & 0,7961 & 0,7054 & 0,9135 \\
+\textbf{PMC-S (32, 16) retenu} & \textbf{Leaky ReLU (abandon 0,05)} & \textbf{1\,057} & \textbf{45 / 55} & \textbf{0,8714} & \textbf{0,8000} & \textbf{0,6944} & \textbf{0,9434} \\
+PMC-S (32, 16) & Leaky ReLU (abandon 0,00) & 1\,057 & 60 / 70 & 0,8692 & 0,7954 & 0,7038 & 0,9143 \\
 \midrule
 \multicolumn{8}{c}{\textbf{Phase 3 --- Étude de sensibilité du plancher de capacité (hors sélection)}} \\
 \midrule
-MLP-XS (32,) & Leaky ReLU (abandon 0,05) & 545 & 77 / 80 & 0,8709 & 0,8005 & 0,6921 & 0,9494 \\
-MLP-XS (16, 8) & Leaky ReLU (abandon 0,05) & 401 & 52 / 62 & 0,8725 & 0,8011 & 0,7023 & 0,9322 \\
-MLP-XXS (16,) & Leaky ReLU (abandon 0,00) & 273 & 79 / 80 & 0,8371 & 0,7591 & 0,6646 & 0,8849 \\
+PMC-XS (32,) & Leaky ReLU (abandon 0,05) & 545 & 77 / 80 & 0,8709 & 0,8005 & 0,6921 & 0,9494 \\
+PMC-XS (16, 8) & Leaky ReLU (abandon 0,05) & 401 & 52 / 62 & 0,8725 & 0,8011 & 0,7023 & 0,9322 \\
+PMC-XXS (16,) & Leaky ReLU (abandon 0,00) & 273 & 79 / 80 & 0,8371 & 0,7591 & 0,6646 & 0,8849 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{Validation multi-graines et sensibilité aux hyperparamètres d'optimisation.}
+Afin de vérifier que le choix de \textbf{PMC-S (32, 16)} ne dépend pas d'une initialisation aléatoire particulière ni d'un réglage sous-optimal du plafond d'époques ou du taux d'apprentissage, une étude complémentaire a été menée sur 3 graines aléatoires distinctes (Tableau~\ref{tab:multiseed}) en testant l'élargissement du plafond ($80 \rightarrow 120$ époques, patience $10 \rightarrow 12$) ainsi que deux stratégies de décroissance du taux d'apprentissage (réduction adaptative par plateau de facteur $0{,}5$ après 4 époques sans amélioration, et décroissance cosinusoïdale).
+
+Les écarts observés sur \textbf{PMC-S (32, 16)} sont négligeables : la PR-AUC moyenne reste identique ($0{,}8703$ contre $0{,}8701$) et le gain sur le score $F_1$ atteint au plus $+0{,}0014$ (dans la marge de variance), tout en réduisant légèrement l'écart-type inter-graines. En revanche, cette expérience confirme rigoureusement deux résultats clés : d'une part, \textbf{PMC-XS (16, 8)} présente une variance 4 à 6 fois plus élevée ($\text{PR-AUC} = 0{,}8684 \pm 0{,}0042$, $F_1 = 0{,}7941 \pm 0{,}0059$), prouvant que son score sur une graine unique était optimiste ; d'autre part, \textbf{PMC-M (64, 32)} ($0{,}8704 \pm 0{,}0007$) n'apporte aucun gain significatif malgré trois fois plus de paramètres. La configuration simple à taux fixe de la Phase 2 est donc maintenue.
+
+\begin{table}[H]
+\centering
+\caption{Étude de robustesse multi-graines (3 initialisations) et sensibilité à la planification du taux d'apprentissage sur validation.}
+\label{tab:multiseed}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Configuration (3 graines aléatoires)} & \textbf{PR-AUC (moy. $\pm$ éc.-type)} & \textbf{Score $F_1$ (moy. $\pm$ éc.-type)} & \textbf{Rappel moy.} & \textbf{Précision moy.} \\
+\midrule
+\textbf{PMC-S (32, 16) référence} (plafond 80, taux fixe) & $\mathbf{0{,}8703 \pm 0{,}0010}$ & $0{,}7983 \pm 0{,}0033$ & 0,6923 & 0,9426 \\
+PMC-S (32, 16) plafond élargi (plafond 120, taux fixe) & $0{,}8701 \pm 0{,}0012$ & $0{,}7993 \pm 0{,}0019$ & 0,6905 & 0,9490 \\
+PMC-S (32, 16) réduction par plateau (plafond 120) & $0{,}8701 \pm 0{,}0010$ & $\mathbf{0{,}7997 \pm 0{,}0009}$ & 0,6905 & 0,9501 \\
+PMC-S (32, 16) décroissance cosinusoïdale (plafond 80) & $0{,}8699 \pm 0{,}0003$ & $0{,}7963 \pm 0{,}0008$ & 0,6908 & 0,9401 \\
+PMC-M (64, 32) réduction par plateau (plafond 120) & $0{,}8704 \pm 0{,}0007$ & $0{,}7986 \pm 0{,}0027$ & 0,7073 & 0,9171 \\
+PMC-XS (16, 8) réduction par plateau (plafond 120) & $0{,}8684 \pm 0{,}0042$ & $0{,}7941 \pm 0{,}0059$ & 0,6847 & 0,9466 \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \subsection{Architecture finale retenue et dynamique d'apprentissage}
-À l'issue des trois phases, le modèle retenu est \textbf{MLP-S (32, 16)} avec activation \textit{Leaky ReLU} et abandon aléatoire à $0{,}05$ (Figure~\ref{fig:mlp_arch}), totalisant $1\,057$ paramètres entraînables. La Figure~\ref{fig:learning_curves} montre ses courbes d'apprentissage : les pertes d'entraînement et de validation décroissent conjointement sans divergence jusqu'à l'époque optimale (45), avant que l'arrêt anticipé n'interrompe l'entraînement à l'époque 55.
+À l'issue des trois phases, le modèle retenu est \textbf{PMC-S (32, 16)} avec activation \textit{Leaky ReLU} et abandon aléatoire à $0{,}05$ (Figure~\ref{fig:mlp_arch}), totalisant $1\,057$ paramètres entraînables. La Figure~\ref{fig:learning_curves} montre ses courbes d'apprentissage : les pertes d'entraînement et de validation décroissent conjointement sans divergence jusqu'à l'époque optimale (45), avant que l'arrêt anticipé n'interrompe l'entraînement à l'époque 55.
 
 \begin{figure}[H]
 \centering
@@ -107,13 +174,13 @@ MLP-XXS (16,) & Leaky ReLU (abandon 0,00) & 273 & 79 / 80 & 0,8371 & 0,7591 & 0,
     \draw[arr] (head) -- (sig);
 \end{tikzpicture}%
 }
-\caption{Architecture finale retenue \textbf{MLP-S (32, 16)} totalisant $512 + 528 + 17 = 1\,057$ paramètres entraînables.}
+\caption{Architecture finale retenue \textbf{PMC-S (32, 16)} totalisant $512 + 528 + 17 = 1\,057$ paramètres entraînables.}
 \label{fig:mlp_arch}
 \end{figure}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.95\textwidth]{figures/04_learning_curves.png}
-    \caption{Courbes d'apprentissage de MLP-S (32, 16) : perte BCE et PR-AUC sur validation avec repère d'arrêt anticipé.}
+    \caption{Courbes d'apprentissage de PMC-S (32, 16) : perte BCE et PR-AUC sur validation avec repère d'arrêt anticipé.}
     \label{fig:learning_curves}
 \end{figure}

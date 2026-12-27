@@ -4,20 +4,20 @@
 \subsection{Protocole d'évaluation, métriques et détermination du seuil}
 En présence de seulement 8,82\,\% de cas positifs, l'exactitude globale (\textit{Accuracy}) est biaisée par la classe majoritaire. Nous retenons donc un protocole adapté au déséquilibre :
 \begin{itemize}[leftmargin=1.5em]
-    \item La \textbf{PR-AUC}, qui mesure la qualité du classement des probabilités sur l'ensemble des seuils en se concentrant sur la classe minoritaire positive :
+    \item La \textbf{PR-AUC} (précision moyenne intégrée sur tous les seuils de décision), qui évalue le classement des probabilités en se concentrant sur la classe minoritaire positive à travers le couple Précision--Rappel et sa moyenne harmonique $F_1$ :
     \begin{equation}
         \text{Précision} = \frac{\text{VP}}{\text{VP} + \text{FP}}, \qquad \text{Rappel} = \frac{\text{VP}}{\text{VP} + \text{FN}}, \qquad F_1 = \frac{2 \cdot \text{Précision} \cdot \text{Rappel}}{\text{Précision} + \text{Rappel}},
     \end{equation}
-    où VP, FP et FN désignent respectivement les Vrais Positifs, Faux Positifs et Faux Négatifs.
+    où VP, FP et FN désignent respectivement les Vrais Positifs, Faux Positifs et Faux Négatifs (avec $F_1 = 0$ par convention lorsque $\text{VP} = 0$).
     \item \textbf{Calibration du seuil de décision $\tau$} : une fois les poids du réseau figés à l'issue de l'entraînement, l'évaluation sur les 14\,422 patients de validation teste de manière vectorisée les \textbf{13\,759 seuils de probabilité distincts} issus des prédictions, et retient celui qui maximise le score $F_1$ : $\tau = 0{,}3516$ (inférieur à $0{,}50$ en raison du déséquilibre de classe).
 \end{itemize}
 
 \subsection{Résultats sur test et comparaison au modèle de référence}
-Le Tableau~\ref{tab:test_results} confronte le modèle retenu \textbf{MLP-S (32, 16)} au modèle de référence linéaire (régression logistique) sur les 14\,422 patients de l'ensemble de test, totalement isolés durant l'ajustement.
+Le Tableau~\ref{tab:test_results} confronte le modèle retenu \textbf{PMC-S (32, 16)} au modèle de référence linéaire (régression logistique) sur les 14\,422 patients de l'ensemble de test, totalement isolés durant l'ajustement.
 
 \begin{table}[H]
 \centering
-\caption{Comparaison finale sur l'ensemble de test (14\,422 patients) : modèle de référence linéaire vs MLP-S retenu.}
+\caption{Comparaison finale sur l'ensemble de test (14\,422 patients) : modèle de référence linéaire vs PMC-S retenu.}
 \label{tab:test_results}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -27,9 +27,9 @@ Le Tableau~\ref{tab:test_results} confronte le modèle retenu \textbf{MLP-S (32,
 \textbf{Modèle} & \textbf{Seuil $\tau$} & \textbf{PR-AUC} & \textbf{ROC-AUC} & \textbf{Score $F_1$} & \textbf{Rappel} & \textbf{Précision} & \textbf{Exactitude} \\
 \midrule
 Régression logistique (référence) & 0,4861 & 0,8328 & 0,9636 & 0,7475 & 0,6643 & 0,8544 & 0,9604 \\
-\textbf{MLP-S (32, 16) Leaky ReLU} & \textbf{0,3516} & \textbf{0,8848} & \textbf{0,9772} & \textbf{0,8157} & \textbf{0,7272} & \textbf{0,9287} & \textbf{0,9710} \\
+\textbf{PMC-S (32, 16) Leaky ReLU} & \textbf{0,3516} & \textbf{0,8848} & \textbf{0,9772} & \textbf{0,8157} & \textbf{0,7272} & \textbf{0,9287} & \textbf{0,9710} \\
 \midrule
-\textbf{Gain du MLP-S} & --- & \textbf{+0,0520} & \textbf{+0,0136} & \textbf{+0,0682} & \textbf{+6,29 pts} & \textbf{+7,43 pts} & \textbf{+1,06 pt} \\
+\textbf{Gain du PMC-S} & --- & \textbf{+0,0520} & \textbf{+0,0136} & \textbf{+0,0682} & \textbf{+6,29 pts} & \textbf{+7,43 pts} & \textbf{+1,06 pt} \\
 \bottomrule
 \end{tabular}%
 }
@@ -49,7 +49,7 @@ La non-linéarité du perceptron multicouche apporte un gain net (+0,0520 de PR-
 \begin{minipage}[t]{0.45\textwidth}
     \centering
     \includegraphics[width=\linewidth]{figures/06_confusion_matrix.png}
-    \caption{Matrice de confusion de MLP-S sur test.}
+    \caption{Matrice de confusion de PMC-S sur test.}
     \label{fig:cm}
 \end{minipage}
 \end{figure}
@@ -57,13 +57,13 @@ La non-linéarité du perceptron multicouche apporte un gain net (+0,0520 de PR-
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.82\textwidth]{figures/08_test_probability_distribution.png}
-    \caption{Distribution logarithmique des probabilités prédites par MLP-S sur test et positionnement du seuil $\tau = 0{,}3516$.}
+    \caption{Distribution logarithmique des probabilités prédites par PMC-S sur test et positionnement du seuil $\tau = 0{,}3516$.}
     \label{fig:prob_dist}
 \end{figure}
 
 \subsection{Interprétabilité et validation de l'hypothèse tabagique}
 \label{sec:perm}
-Une fois l'architecture finale \textbf{MLP-S (32, 16)} retenue et évaluée, nous vérifions d'abord expérimentalement l'Hypothèse C formulée lors de l'exploration sur l'historique tabagique. Sur l'ensemble de validation, conserver la modalité « sans information » comme catégorie explicite surpasse l'imputation par le mode « jamais » (PR-AUC de $0{,}8714$ et score $F_1$ de $0{,}8000$ contre $0{,}8694$ et $0{,}7965$). Cette supériorité se maintient même lorsque la comparaison est restreinte au sous-ensemble commun des patients dont le tabagisme est connu ($0{,}8779$ / $0{,}8013$ contre $0{,}8765$ / $0{,}7965$).
+Une fois l'architecture finale \textbf{PMC-S (32, 16)} retenue et évaluée, nous vérifions d'abord expérimentalement l'Hypothèse C formulée lors de l'exploration sur l'historique tabagique. Sur l'ensemble de validation, conserver la modalité « sans information » comme catégorie explicite surpasse l'imputation par le mode « jamais » (PR-AUC de $0{,}8714$ et score $F_1$ de $0{,}8000$ contre $0{,}8694$ et $0{,}7965$). Cette supériorité se maintient même lorsque la comparaison est restreinte au sous-ensemble commun des patients dont le tabagisme est connu ($0{,}8779$ / $0{,}8013$ contre $0{,}8765$ / $0{,}7965$).
 
 Pour expliquer les prédictions du modèle et éviter l'artefact consistant à permuter isolément des colonnes indicatrices issues de l'encodage disjonctif (ce qui engendre des profils impossibles, par exemple deux sexes simultanés), nous appliquons ensuite une \textbf{permutation groupée} par variable métier : pour chaque variable, toutes ses colonnes associées sont permutées conjointement sur l'ensemble de validation afin de mesurer la baisse moyenne de PR-AUC induite (Figure~\ref{fig:perm}).
 

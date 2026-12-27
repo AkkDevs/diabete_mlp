@@ -39,16 +39,16 @@ Ce document rassemble les questions des checkpoints de validation, leurs répons
 - **Réponse clé** : Le conserver comme une **catégorie à part entière** (plutôt que supprimer `34,2 %` des données ou imputer par `"never"`), et éventuellement comparer expérimentalement l'impact avec/sans cette modalité.
 - **Approfondissement (audit empirique après déduplication)** :
   - L'audit montre un mécanisme **MNAR (*Missing Not At Random*)** : `"No Info"` (`n = 32 887`) regroupe une population nettement plus jeune (âge moyen `32,63` ans, **`38,4 %` de `< 18` ans**, taux de diabète `4,4 %` contre `9,7 %` pour `"never"` et `17,1 %` pour `"former"`).
-  - L'absence d'information est donc porteuse d'un signal clinique/démographique réel que le MLP peut exploiter via le One-Hot Encoding.
+  - L'absence d'information est donc porteuse d'un signal clinique/démographique réel que le PMC peut exploiter via le One-Hot Encoding.
 
 ---
 
-## Checkpoint 3 — Encodage et normalisation pour le MLP
+## Checkpoint 3 — Encodage et normalisation pour le PMC
 
 ### Q1. Pourquoi privilégier le One-Hot Encoding plutôt qu'un encodage entier (`0, 1, 2...`) pour `gender` et `smoking_history` ?
 - **Réponse clé** : Pour éviter d'induire un biais où le modèle accorderait plus d'importance aux valeurs numériques élevées.
 - **Approfondissement (écrit / soutenance)** :
-  - Un neurone calcule $z = \sum_i w_i x_i + b$. Avec un encodage entier (`0, 1, 2...`), le MLP suppose une **relation d'ordre et de proportionnalité artificielle** (ex. modalité `4` = $2 \times$ modalité `2`, ou `2` est « entre » `1` et `3`), ce qui est faux pour des variables **nominales**.
+  - Un neurone calcule $z = \sum_i w_i x_i + b$. Avec un encodage entier (`0, 1, 2...`), le PMC suppose une **relation d'ordre et de proportionnalité artificielle** (ex. modalité `4` = $2 \times$ modalité `2`, ou `2` est « entre » `1` et `3`), ce qui est faux pour des variables **nominales**.
   - Le **One-Hot Encoding** projette chaque modalité sur un axe orthogonal binaire (`[1,0,0]`, `[0,1,0]`, `[0,0,1]`), donnant à chaque catégorie son propre poids $w_k$ indépendant.
 
 ### Q2. Pourquoi normaliser les variables numériques, et quelle différence entre Z-score et MinMaxScaling ?
@@ -96,7 +96,7 @@ Ce document rassemble les questions des checkpoints de validation, leurs répons
 
 ---
 
-## Checkpoint 6 — Architecture MLP, perte PyTorch, régularisation et métriques
+## Checkpoint 6 — Architecture PMC, perte PyTorch, régularisation et métriques
 
 ### Q1. Pourquoi `nn.BCEWithLogitsLoss` sur la sortie brute plutôt que `Sigmoid` + `nn.BCELoss`, et quel est le rôle de `pos_weight` ?
 - **Réponse clé** :
@@ -159,8 +159,8 @@ Ce document rassemble les questions des checkpoints de validation, leurs répons
 
 ## Checkpoint 10 — Validation API (Pydantic) et découplage HTTP
 
-### Q1. Pourquoi valider les entrées JSON avec Pydantic avant d'appeler le MLP ?
-- **Réponse clé** : Un MLP ne traite que des nombres `float32` et est incapable de vérifier la cohérence sémantique ou clinique des entrées (*garbage in, garbage out*). Pydantic bloque dès la frontière HTTP les valeurs nulles (`null`), les types invalides, les catégories inconnues (`gender`, `smoking_history`) et les valeurs cliniques aberrantes (ex. `age <= 0`), en renvoyant une erreur `422` explicite.
+### Q1. Pourquoi valider les entrées JSON avec Pydantic avant d'appeler le PMC ?
+- **Réponse clé** : Un PMC ne traite que des nombres `float32` et est incapable de vérifier la cohérence sémantique ou clinique des entrées (*garbage in, garbage out*). Pydantic bloque dès la frontière HTTP les valeurs nulles (`null`), les types invalides, les catégories inconnues (`gender`, `smoking_history`) et les valeurs cliniques aberrantes (ex. `age <= 0`), en renvoyant une erreur `422` explicite.
 
 ### Q2. Pourquoi Streamlit doit-il appeler l'API en HTTP plutôt que de charger le modèle directement ?
 - **Réponse clé** : Pour respecter le **découplage** et l'architecture orientée services : le modèle PyTorch reste isolé dans un service indépendant (conteneurisé dans Docker), réutilisable par n'importe quel client (Streamlit, notebook de vérification, autre application) et déployable séparément.
