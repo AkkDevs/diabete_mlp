@@ -144,7 +144,7 @@ Charge les variables `DIABETE_*` depuis `.env` et `os.environ` (priorité à `os
 - **Fonctions** :
   - `_to_writable_float_tensor(array)` : copie propre pour tenseurs PyTorch depuis matrices immuables.
   - `_evaluate_epoch_val(...)` : passe avant unique sous `torch.inference_mode()` calculant `val_loss` et `val_pr_auc`.
-  - `train_mlp(splits, mlp_config, train_config, random_state) -> TrainingResult` : batching vectorisé par `torch.randperm`, `BCEWithLogitsLoss`, `AdamW`, *Early Stopping* sur `val_loss` (seuil `1e-5`), restauration des meilleurs poids, calibration du seuil sur Validation. **Ne touche jamais au jeu de Test.**
+  - `train_mlp(splits, mlp_config, train_config, random_state) -> TrainingResult` : batching vectorisé par `torch.randperm`, boucle par mini-batch (`optimizer.zero_grad()` → passe avant `model(x_batch)` → `BCEWithLogitsLoss` → `loss.backward()` pour la rétropropagation du gradient → `optimizer.step()` sous `AdamW`), *Early Stopping* sur `val_loss` (seuil `1e-5`), restauration des meilleurs poids, calibration du seuil sur Validation. **Ne touche jamais au jeu de Test.**
   - `evaluate_mlp_on_test(model, splits, threshold)` : évaluation finale unique sur le jeu de Test.
   - `train_logistic_baseline(splits, random_state, min_recall_for_threshold=0.0)` : `LogisticRegression(max_iter=1000)` de référence.
 
@@ -177,7 +177,7 @@ Toutes les fonctions utilisent l'interface orientée objet (`fig, ax = plt.subpl
 
 ## 3. Services et points d'entrée (`api/`, `app/`, `notebooks/`)
 
-### 3.1. `api/main.py` — API ASGI (`Starlette` + `Uvicorn` + `Pydantic`)
+### 3.1. `api/main.py` — API HTTP asynchrone (`Starlette` + `Uvicorn` + `Pydantic`)
 - **`ZScoreItem` & `PredictResponse`** (`BaseModel`, `frozen=True`).
 - **`ModelBundle` (`@dataclass(frozen=True, slots=True)`)** : chargé **une seule fois** au démarrage dans `lifespan` via `load_api_config()` (`diabetes_mlp.pt`, `model_meta.json`, `preprocessor.json`, `interpretation.json`).
 - **Routes** :

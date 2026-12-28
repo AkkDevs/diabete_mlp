@@ -18,31 +18,50 @@ Durant l'entraînement uniquement, un masquage stochastique par Dropout (mettant
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
+\resizebox{0.92\textwidth}{!}{%
 \begin{tikzpicture}[
-    node distance=0.45cm and 1.35cm,
-    inp/.style={rectangle, rounded corners=4pt, draw=blue!60!black, fill=blue!6, align=center, font=\footnotesize, minimum width=2.3cm, inner sep=4pt},
-    sumbox/.style={rectangle, rounded corners=5pt, draw=orange!75!black, fill=orange!9, align=center, font=\small, inner sep=6pt, minimum height=1.5cm},
-    actbox/.style={rectangle, rounded corners=5pt, draw=teal!70!black, fill=teal!8, align=center, font=\small, inner sep=6pt, minimum height=1.5cm},
-    outbox/.style={rectangle, rounded corners=4pt, draw=green!55!black, fill=green!7, align=center, font=\footnotesize, inner sep=5pt},
+    inp/.style={circle, draw=blue!65!black, fill=blue!7, minimum size=0.82cm, inner sep=1pt, font=\footnotesize},
+    bias/.style={circle, draw=gray!70!black, fill=gray!12, minimum size=0.82cm, inner sep=1pt, font=\footnotesize},
+    lbl/.style={left=0.2cm, font=\footnotesize, text=black!80},
     arr/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75}
 ]
-    \node[inp] (x2) {HbA1c ($x_2$)};
-    \node[inp, above=0.4cm of x2] (x1) {Âge ($x_1$)};
-    \node[inp, below=0.4cm of x2] (x3) {Glycémie ($x_3, \dots, x_{15}$)};
+    % Corps du neurone (cercle scindé Σ | φ)
+    \draw[thick, draw=orange!75!black, fill=orange!8] (0,0) circle (1.05cm);
+    \draw[thick, draw=orange!75!black] (0,-1.05) -- (0,1.05);
+    \node[font=\Large] at (-0.48, 0) {$\sum$};
+    \node[font=\Large, text=teal!70!black] at (0.48, 0) {$\phi$};
+    \draw[densely dotted, draw=black!55] (-0.35, 1.00) -- (0.10, 1.42);
+    \node[right, font=\scriptsize, text=black!80] at (0.12, 1.48) {$\sum$ : somme pondérée ($z_j^{(1)}$)};
+    \draw[densely dotted, draw=teal!60!black] (0.45, -0.95) -- (0.75, -1.42);
+    \node[right, font=\scriptsize, text=teal!70!black] at (0.77, -1.48) {$\phi$ : activation (Leaky ReLU)};
 
-    \node[sumbox, right=1.8cm of x2] (sum) {\textbf{Somme pondérée + Biais}\\$z = \sum_i w_i x_i + b$\\{\footnotesize \textit{Score brut du neurone}}};
-    \node[actbox, right=1.0cm of sum] (act) {\textbf{Activation Leaky ReLU}\\$a = \phi(z)$\\{\footnotesize $>0$ : intact $|$ $<0$ : $\times 0{,}01$}};
-    \node[outbox, right=0.9cm of act] (out) {\textbf{Signal transmis}\\$a$\\{\footnotesize vers couche suivante}};
+    % Nœuds d'entrée (variables cliniques uniquement à gauche)
+    \node[inp]  (x1) at (-4.3, 1.25) {$x_1$};
+    \node[inp]  (x2) at (-4.3, 0.15) {$x_2$};
+    \node[font=\normalsize] (dots) at (-4.3, -0.68) {$\vdots$};
+    \node[inp]  (x15) at (-4.3, -1.55) {$x_{15}$};
 
-    \draw[arr] (x1.east) -- node[above, sloped, font=\scriptsize] {$\times w_1$ (poids)} (sum.west);
-    \draw[arr] (x2.east) -- node[above, font=\scriptsize] {$\times w_2$} (sum.west);
-    \draw[arr] (x3.east) -- node[below, sloped, font=\scriptsize] {$\times w_3 \dots$} (sum.west);
-    \draw[arr] (sum) -- (act);
-    \draw[arr] (act) -- (out);
+    % Biais placé à part (entrant par le bas dans Σ)
+    \node[bias] (b0) at (-0.52, -2.15) {$+1$};
+    \node[left=0.15cm, font=\footnotesize, text=black!80] at (b0.west) {Biais};
+
+    % Légendes des variables d'entrée
+    \node[lbl] at (x1.west) {Âge};
+    \node[lbl] at (x2.west) {HbA1c};
+    \node[lbl] at (x15.west) {15\textsuperscript{e} variable};
+
+    % Connexions pondérées vers l'arc gauche du neurone
+    \draw[arr] (b0.north) -- node[left, font=\scriptsize] {$b_j^{(1)}$} (-0.52, -0.91);
+    \draw[arr] (x1.east)  -- node[above, sloped, font=\scriptsize, pos=0.52] {$w_{j,1}^{(1)}$} (-0.98, 0.35);
+    \draw[arr] (x2.east)  -- node[above, sloped, font=\scriptsize, pos=0.52] {$w_{j,2}^{(1)}$} (-1.05, 0.02);
+    \draw[arr] (x15.east) -- node[below, sloped, font=\scriptsize, pos=0.52] {$w_{j,15}^{(1)}$} (-0.96, -0.42);
+
+    % Sortie à droite
+    \draw[arr] (1.05, 0) -- node[above, font=\footnotesize] {$a_j^{(1)} = \phi\big(z_j^{(1)}\big)$} (4.1, 0);
+    \node[right=0.1cm, font=\footnotesize, align=left] at (4.1, 0) {Signal transmis\\vers la couche 2};
 \end{tikzpicture}%
 }
-\caption{Fonctionnement d'un neurone artificiel : pondération des variables cliniques, décalage par le biais et activation non linéaire.}
+\caption{Représentation canonique d'un neurone artificiel $j$ de la première couche cachée ($l = 1$) : sommation pondérée $z_j^{(1)} = \sum_{i=1}^{15} w_{j,i}^{(1)} x_i + b_j^{(1)}$ et activation $\phi$ (pour $l > 1$, les entrées $x_i$ sont remplacées par les activations $a_i^{(l-1)}$ de la couche précédente).}
 \label{fig:neuron_zoom}
 \end{figure}
 
@@ -56,11 +75,58 @@ Concrètement, chaque neurone de la première couche (Figure~\ref{fig:neuron_zoo
         \mathcal{L}(z, y) = \max(z, 0) - z y + \ln\big(1 + e^{-|z|}\big),
     \end{equation}
     équivalente à $-y \ln \sigma(z) - (1-y)\ln\big(1-\sigma(z)\big)$, mais qui évite les erreurs d'arrondi de $\ln(\sigma(z))$ et garantit la stabilité numérique. Une pondération des exemples positifs dans la perte (facteurs $3{,}0$ et $5{,}0$) a été testée : comme elle n'améliorait pas la discrimination globale (PR-AUC de $0{,}8704$ et $0{,}8690$ contre $0{,}8706$ sans pondération) et décalait artificiellement les probabilités vers le haut, la perte non pondérée a été retenue pour préserver la calibration probabiliste.
-    \item \textbf{Algorithme d'optimisation (\textit{AdamW} face à SGD et Adam classique)} : la descente de gradient stochastique simple (SGD) converge plus lentement sur des variables tabulaires hétérogènes. Nous retenons \textit{AdamW}~\cite{loshchilov2019}, qui adapte le pas d'apprentissage grâce aux moments d'ordre 1 et 2 tout en appliquant une \textbf{Weight Decay découplé} : contrairement à la régularisation $L_2$ classique ajoutée à la fonction de perte (dont le gradient dans Adam est divisé par l'écart-type adaptatif $\sqrt{v_t}$ et se trouve donc affaibli sur les poids à forts gradients), la Weight Decay découplé applique un amortissement multiplicatif direct sur les paramètres, indépendamment des moments adaptatifs.
+    \item \textbf{Rétropropagation du gradient (\textit{backpropagation})} : une fois la perte $\mathcal{L}(z, y)$ évaluée sur un mini-batch, les gradients par rapport à chaque paramètre sont calculés de la sortie vers l'entrée par application de la règle de dérivation en chaîne (Figure~\ref{fig:backprop}). Au niveau du logit de sortie, ce gradient prend la forme simple $\frac{\partial \mathcal{L}}{\partial z} = \sigma(z) - y = \hat{p} - y$ (directement proportionnel à l'erreur de probabilité). Ce signal d'erreur remonte ensuite chaque couche via la dérivée de \textit{Leaky ReLU} ($1$ si $u > 0$, $\alpha = 0{,}01$ si $u < 0$) et les transposées $\mathbf{W}^{(l)\top}$ pour fournir $\nabla_{\mathbf{W}^{(l)}} \mathcal{L}$ et $\nabla_{\mathbf{b}^{(l)}} \mathcal{L}$.
+    \item \textbf{Algorithme d'optimisation (\textit{AdamW} face à SGD et Adam classique)} : la descente de gradient stochastique simple (SGD) converge plus lentement sur des variables tabulaires hétérogènes. Nous retenons \textit{AdamW}~\cite{loshchilov2019}, qui adapte le pas d'apprentissage grâce aux moments d'ordre 1 et 2 tout en appliquant un \textbf{Weight Decay découplé} : contrairement à la régularisation $L_2$ classique ajoutée à la fonction de perte (dont le gradient dans Adam est divisé par l'écart-type adaptatif $\sqrt{v_t}$ et se trouve donc affaibli sur les poids à forts gradients), le Weight Decay découplé applique un amortissement multiplicatif direct sur les paramètres, indépendamment des moments adaptatifs.
 \end{itemize}
 
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.7cm and 1.25cm,
+    fwd/.style={rectangle, rounded corners=4pt, draw=blue!65!black, fill=blue!6, align=center, font=\footnotesize, inner sep=5pt, minimum height=0.95cm},
+    loss/.style={rectangle, rounded corners=4pt, draw=red!70!black, fill=red!7, align=center, font=\footnotesize, inner sep=5pt, minimum height=0.95cm},
+    bwd/.style={rectangle, rounded corners=4pt, draw=purple!70!black, fill=purple!6, align=center, font=\footnotesize, inner sep=5pt, minimum height=0.95cm},
+    dots/.style={font=\normalsize\bfseries, inner sep=3pt},
+    arrf/.style={-{Stealth[length=2.1mm]}, thick, draw=blue!65!black},
+    arrb/.style={-{Stealth[length=2.1mm]}, thick, draw=purple!70!black}
+]
+    % Passe avant (haut) : L couches cachées génériques
+    \node[fwd] (in) {Entrée $\mathbf{x}$};
+    \node[fwd, right=0.95cm of in] (h1) {Couche 1\\$\mathbf{a}^{(1)} = \phi(\mathbf{z}^{(1)})$};
+    \node[dots, right=0.55cm of h1] (fdots) {$\cdots$};
+    \node[fwd, right=0.55cm of fdots] (hL) {Couche $L$\\$\mathbf{a}^{(L)} = \phi(\mathbf{z}^{(L)})$};
+    \node[fwd, right=2.05cm of hL] (out) {Logit $z$\\$\hat{p} = \sigma(z)$};
+    \node[loss, right=0.95cm of out] (loss) {Perte BCE\\$\mathcal{L}(z, y)$};
+
+    \draw[arrf] (in) -- (h1);
+    \draw[arrf] (h1) -- (fdots);
+    \draw[arrf] (fdots) -- (hL);
+    \draw[arrf] (hL) -- (out);
+    \draw[arrf] (out) -- (loss);
+    \node[font=\footnotesize\bfseries, text=blue!65!black] at ([yshift=0.80cm]hL.west) {Passe avant (prédiction et mesure de l'erreur sur $L$ couches cachées)};
+
+    % Rétropropagation (bas)
+    \node[bwd, below=1.0cm of out] (gout) {Gradient initial\\$\frac{\partial \mathcal{L}}{\partial z} = \hat{p} - y$};
+    \node[bwd, below=1.0cm of hL] (ghL) {Règle en chaîne\\$\nabla_{\mathbf{W}^{(L)}}\mathcal{L}, \nabla_{\mathbf{b}^{(L)}}\mathcal{L}$};
+    \node[dots] (bdots) at (fdots |- ghL) {$\cdots$};
+    \node[bwd, below=1.0cm of h1] (gh1) {Règle en chaîne\\$\nabla_{\mathbf{W}^{(1)}}\mathcal{L}, \nabla_{\mathbf{b}^{(1)}}\mathcal{L}$};
+    \node[bwd, below=1.0cm of in] (opt) {Mise à jour\\AdamW};
+
+    \draw[arrb] (loss.south) |- (gout.east);
+    \draw[arrb] (gout) -- node[above=3pt, font=\scriptsize] {$\phi', \mathbf{w}_{\text{out}}$} (ghL);
+    \draw[arrb] (ghL) -- (bdots);
+    \draw[arrb] (bdots) -- (gh1);
+    \draw[arrb] (gh1) -- (opt);
+    \node[font=\footnotesize\bfseries, text=purple!70!black] at ([yshift=-0.82cm]hL.west |- ghL.center) {Rétropropagation (calcul des gradients de la sortie vers l'entrée)};
+\end{tikzpicture}%
+}
+\caption{Cycle d'apprentissage générique à $L$ couches cachées sur un mini-batch : passe avant puis rétropropagation du gradient par règle en chaîne avant la mise à jour par AdamW.}
+\label{fig:backprop}
+\end{figure}
+
 \subsection{Régularisation et rôle des hyperparamètres}
-Pour maîtriser le surapprentissage sur les 67\,302 exemples d'entraînement, trois mécanismes complémentaires sont associés : l'\textbf{Dropout} (préféré à une Batch Normalization qui s'est révélée moins performante sur 15 variables), la \textbf{Weight Decay découplé} ($10^{-4}$ dans AdamW, distincte d'une régularisation $L_2$ dans la perte) et l'\textbf{arrêt anticipé} (\textit{early stopping}) surveillant la perte de validation avec restauration systématique du meilleur état mémoire. Le Tableau~\ref{tab:hyperparams} résume les hyperparamètres retenus pour l'entraînement final et leur influence.
+Pour maîtriser le surapprentissage sur les 67\,302 exemples d'entraînement, trois mécanismes complémentaires sont associés : le \textbf{Dropout} (préféré à une Batch Normalization qui s'est révélée moins performante sur 15 variables), le \textbf{Weight Decay découplé} ($10^{-4}$ dans AdamW, distincte d'une régularisation $L_2$ dans la perte) et l'\textbf{Early Stopping} surveillant la perte de validation avec restauration systématique du meilleur état mémoire. Le Tableau~\ref{tab:hyperparams} résume les hyperparamètres retenus pour l'entraînement final et leur influence.
 
 \begin{table}[H]
 \centering
