@@ -24,7 +24,6 @@ Chaîne complète de prédiction du diabète sur données tabulaires (`96 146` p
 - [`tests/`](tests/) & [`pyproject.toml`](pyproject.toml) : suite de tests (`pytest`) et configuration `mypy --strict`.
 - [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`requirements.txt`](requirements.txt), [`requirements-api.txt`](requirements-api.txt), [`.env.example`](.env.example).
 - [`data/`](data/) : jeu de données source (`diabetes_prediction_dataset.csv`).
-- [`report/`](report/) : sources LaTeX du rapport technique et script [`export_figures.py`](report/export_figures.py).
 
 ---
 
