@@ -90,7 +90,8 @@ async def predict(request: Request) -> JSONResponse:
         payload = await request.json()
         patient = PATIENT_INPUT_ADAPTER.validate_python(payload)
     except ValidationError as exc:
-        return JSONResponse({"detail": exc.errors()}, status_code=422)
+        # La valeur reçue n'est pas recopiée : NaN/Infinity ne sont pas sérialisables en JSON.
+        return JSONResponse({"detail": exc.errors(include_input=False)}, status_code=422)
     except ValueError:
         return JSONResponse({"detail": "Corps JSON invalide."}, status_code=400)
 

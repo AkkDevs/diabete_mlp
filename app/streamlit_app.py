@@ -1,7 +1,13 @@
 """Interface web Streamlit consommant l'API de prédiction via HTTP."""
 
+from pathlib import Path
+import sys
+
 import httpx
 import streamlit as st
+
+# Rend `diabete_mlp` importable sans PYTHONPATH (Streamlit Community Cloud).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from diabete_mlp.config import load_client_config
 from diabete_mlp.schema import CLINICAL_BOUNDS, GENDER_CATEGORIES, SMOKING_CATEGORIES
