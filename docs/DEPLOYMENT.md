@@ -41,7 +41,7 @@ docker run --rm -p 8000:8000 diabete-mlp-api
    ```bash
    DIABETE_API_URL=https://<votre-url-api>.ngrok-free.app PYTHONPATH=src streamlit run app/streamlit_app.py
    ```
-   *(L'interface Streamlit peut également être exposée publiquement sur le port `8501` ou hébergée sur une plateforme dédiée pointant vers une API déployée sur Google Cloud Run.)*
+   *(L'interface Streamlit est déployée en ligne sur [Streamlit Community Cloud](https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/) et peut également être exposée localement sur le port `8501`.)*
 
 ---
 

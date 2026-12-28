@@ -39,7 +39,7 @@ L'API d'inférence est empaquetée dans un conteneur Docker minimaliste reposant
 \end{figure}
 
 \subsection{Exposition du service}
-Pour rendre l'application accessible en ligne, le conteneur Docker exposant l'API sur le port~8000 est publié soit via un tunnel sécurisé \textit{ngrok}, soit sur une plateforme infonuagique sans serveur telle que Google Cloud Run. L'interface web Streamlit pointe alors vers cette adresse publique via sa configuration d'environnement. Le lien public actif et les consignes de test interactif font l'objet du livrable dédié accompagnant le dépôt.
+Pour rendre l'application accessible en ligne, le conteneur Docker exposant l'API sur le port~8000 est publié soit via un tunnel sécurisé \textit{ngrok}, soit sur un VPS ou une plateforme \textit{cloud} telle que Google Cloud Run. L'interface web Streamlit, hébergée sur \textit{Streamlit Community Cloud}, pointe alors vers cette adresse publique via sa configuration d'environnement. Le lien public actif et les consignes de test interactif font l'objet du livrable dédié accompagnant le dépôt.
 
 \subsection{Vérification de cohérence expérimentation \texorpdfstring{$\leftrightarrow$}{<->} API}
 Pour garantir l'absence de divergence entre l'environnement d'expérimentation et l'API conteneurisée, un même profil patient est soumis simultanément au modèle évalué dans le cahier d'expérimentation et au point d'accès de prédiction du conteneur Docker. Comme les deux chemins partagent exactement la même chaîne de prétraitement et les mêmes artefacts sauvegardés, les probabilités retournées coïncident à la précision flottante près ($|\hat{p}_{\text{expérimentation}} - \hat{p}_{\text{API}}| < 10^{-6}$) et produisent exactement la même classe binaire.
