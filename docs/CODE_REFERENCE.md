@@ -186,18 +186,17 @@ Toutes les fonctions utilisent l'interface orientée objet (`fig, ax = plt.subpl
 
 ### 3.2. `app/streamlit_app.py` — Interface web Streamlit
 - Charge `API_URL` et `API_TIMEOUT` via `load_client_config()`.
-- Formulaire `st.form("patient_form")` utilisant les catégories `GENDER_CATEGORIES`, `SMOKING_CATEGORIES` et les bornes `CLINICAL_BOUNDS` de `schema.py`.
-- Envoie une requête HTTP `POST /predict` via `httpx.Client(timeout=API_TIMEOUT)`, puis affiche la probabilité calibrée (%), une barre de progression, la classification binaire au seuil $\tau$, un avertissement non diagnostique et le tableau des écarts Z-score.
+- Formulaire `st.form("patient_form")` localisé en français : sélections pures `st.radio` sans saisie clavier pour `Sexe` (`Femme` / `Homme`), `Hypertension`, `Maladie cardiaque` et `Historique tabagique` (`SMOKING_CATEGORIES`), et `st.number_input` avec bornes resserrées (`Âge` 1–100, `IMC` 10–70, `HbA1c` 3,5–15, `Glycémie` 50–400).
+- Envoie une requête HTTP `POST /predict` via `httpx.Client(timeout=API_TIMEOUT)`, puis affiche la probabilité estimée (%), une barre de progression, la classification binaire au seuil $\tau$ et un avertissement non diagnostique.
 
 ### 3.3. `notebooks/diabete_mlp.ipynb`
-Notebook structuré en **7 étapes** alignées sur le cahier des charges :
-1. **Étape 1** : EDA (audit streaming, déduplication, graphiques de distribution).
-2. **Étape 2** : Prétraitement général + focus MNAR sur `smoking_history = "No Info"` + split stratifié.
-3. **Étape 3** : Conception du PMC et aperçu des architectures candidates.
-4. **Étape 4** : Choix des métriques (`4.1`), entraînement Phases 1–3 (`4.2`), vérification expérimentale `"No Info"` (`4.3`), courbes & seuillage (`4.4`), comparaison Baseline & évaluation finale unique sur Test (`4.5`), analyse critique médicale (`4.6`).
-5. **Étape 5** : Importance par permutation groupée, sauvegarde dans `models/` et test de rechargement à $10^{-7}$ près.
-6. **Étape 6** : Cas patients de référence avec probabilité et Z-scores.
-7. **Étape 7** : Gabarit de vérification de cohérence HTTP Notebook ↔ API Docker.
+Notebook expérimental autonome structuré en **6 étapes** :
+1. **Étape 1** : Exploration des données, audit des 8 variables (numériques, binaires, catégorielles) et analyse MNAR de `smoking_history = "No Info"`.
+2. **Étape 2** : Prétraitement anti-fuite (split stratifié `70/15/15`, Z-score sur Train, One-Hot `15` colonnes) et protocole d'évaluation (`PR-AUC` principale).
+3. **Étape 3** : Expérimentation PMC (Phases 1–3), robustesse multi-graines (`42, 123, 2025`), courbes d'apprentissage et calibration du seuil $\tau$ sur validation.
+4. **Étape 4** : Évaluation unique sur Test (régression logistique vs PMC retenu), ablation `"No Info"` sur validation et importance par permutation groupée.
+5. **Étape 5** : Sauvegarde des artefacts dans `models/` et test de rechargement à $10^{-7}$ près.
+6. **Étape 6** : Inférence de référence locale sur profils patients types (négatif, intermédiaire, positif).
 
 ---
 

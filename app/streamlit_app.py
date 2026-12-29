@@ -10,28 +10,82 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from diabete_mlp.config import load_client_config
-from diabete_mlp.schema import CLINICAL_BOUNDS, GENDER_CATEGORIES, SMOKING_CATEGORIES
+from diabete_mlp.schema import SMOKING_CATEGORIES, Gender, SmokingHistory
+
+_GENDER_OPTIONS: tuple[Gender, ...] = ("Female", "Male")
+_GENDER_LABELS: dict[Gender, str] = {
+    "Female": "Femme",
+    "Male": "Homme",
+}
+_SMOKING_LABELS: dict[SmokingHistory, str] = {
+    "No Info": "Sans information",
+    "never": "Jamais fumé",
+    "former": "Ancien fumeur",
+    "current": "Fumeur actuel",
+    "not current": "Ne fume plus actuellement",
+    "ever": "A déjà fumé",
+}
 
 _cfg = load_client_config()
 API_URL = _cfg.api_url
 API_TIMEOUT = _cfg.api_timeout
 
-st.set_page_config(page_title="Prédiction du Diabète — MLP", page_icon="🩺", layout="centered")
-st.title("🩺 Prédiction du risque de diabète (MLP PyTorch)")
+st.set_page_config(page_title="Modèle de prédiction du Diabète", page_icon="🩺", layout="centered")
+st.title("🩺 Prédiction du risque de diabète")
 st.caption(f"Client connecté à l'API : `{API_URL}`")
 
 with st.form("patient_form"):
     col1, col2 = st.columns(2)
     with col1:
-        gender = st.selectbox("Genre", GENDER_CATEGORIES)
-        age = st.number_input("Âge (ans)", min_value=CLINICAL_BOUNDS.age_min, max_value=CLINICAL_BOUNDS.age_max, value=45.0, step=1.0)
-        bmi = st.number_input("IMC (BMI)", min_value=CLINICAL_BOUNDS.bmi_min, max_value=CLINICAL_BOUNDS.bmi_max, value=27.3, step=0.1)
-        hypertension = st.selectbox("Hypertension", (0, 1), format_func=lambda v: "Oui (1)" if v else "Non (0)")
+        gender = st.radio(
+            "Sexe",
+            _GENDER_OPTIONS,
+            horizontal=True,
+            format_func=lambda g: _GENDER_LABELS[g],
+        )
+        age = st.number_input("Âge (ans)", min_value=1, max_value=100, value=45, step=1, format="%d")
+        bmi = st.number_input(
+            "Indice de masse corporelle (IMC)",
+            min_value=10.0,
+            max_value=70.0,
+            value=27.3,
+            step=0.1,
+            format="%.1f",
+        )
+        hypertension = st.radio(
+            "Hypertension",
+            (0, 1),
+            horizontal=True,
+            format_func=lambda v: "Oui" if v else "Non",
+        )
     with col2:
-        smoking_history = st.selectbox("Historique tabagique", SMOKING_CATEGORIES)
-        hba1c = st.number_input("HbA1c (%)", min_value=CLINICAL_BOUNDS.hba1c_min, max_value=CLINICAL_BOUNDS.hba1c_max, value=5.7, step=0.1)
-        glucose = st.number_input("Glycémie (mg/dL)", min_value=CLINICAL_BOUNDS.glucose_min, max_value=CLINICAL_BOUNDS.glucose_max, value=140.0, step=1.0)
-        heart_disease = st.selectbox("Maladie cardiaque", (0, 1), format_func=lambda v: "Oui (1)" if v else "Non (0)")
+        hba1c = st.number_input(
+            "HbA1c (%)",
+            min_value=3.5,
+            max_value=15.0,
+            value=5.7,
+            step=0.1,
+            format="%.1f",
+        )
+        glucose = st.number_input(
+            "Glycémie (mg/dL)",
+            min_value=50.0,
+            max_value=400.0,
+            value=140.0,
+            step=1.0,
+            format="%.0f",
+        )
+        heart_disease = st.radio(
+            "Maladie cardiaque",
+            (0, 1),
+            horizontal=True,
+            format_func=lambda v: "Oui" if v else "Non",
+        )
+        smoking_history = st.radio(
+            "Historique tabagique",
+            SMOKING_CATEGORIES,
+            format_func=lambda s: _SMOKING_LABELS[s],
+        )
 
     submitted = st.form_submit_button("Évaluer le risque", use_container_width=True)
 
@@ -64,7 +118,7 @@ if submitted:
         st.progress(min(max(prob, 0.0), 1.0))
 
         m1, m2, m3 = st.columns(3)
-        m1.metric("Probabilité (MLP)", f"{prob_pct:.2f} %")
+        m1.metric("Probabilité estimée", f"{prob_pct:.2f} %")
         m2.metric("Classification binaire", pred_text)
         m3.metric("Seuil de décision (τ)", f"{thr_pct:.1f} %")
 
