@@ -4,14 +4,16 @@
 
 Chaîne complète de prédiction du diabète sur données tabulaires (`96 146` patients uniques après déduplication) : prétraitement sans fuite de données, modèle retenu **`PMC-S (32, 16) Leaky ReLU`** (`1 057` paramètres, `PR-AUC = 0,8848`, `F1 = 0,8157`, `Rappel = 72,72 %`, `Précision = 92,87 %`, `ROC-AUC = 0,9772`, seuil $\tau = 0,3516$ sur Test), API REST validée et interface web Streamlit conteneurisées.
 
-**Application déployée en ligne** : [https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/](https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/)
+**Services déployés en ligne** :
+- Interface web (Streamlit Community Cloud) : [https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/](https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/)
+- API REST (Render) : [https://diabete-vere.onrender.com](https://diabete-vere.onrender.com) (`/health`, `/predict`)
 
 ---
 
 ## Documentation
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : schéma complet d'architecture, flux de données et responsabilités des composants.
 - [docs/CODE_REFERENCE.md](docs/CODE_REFERENCE.md) : référence détaillée des modules, classes, fonctions et contrats de données.
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) : configuration `.env`, Docker CPU-only, exposition (`ngrok` / Cloud) et consignes de test (`curl` / Streamlit).
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) : configuration `.env`, Docker CPU-only, exposition (`ngrok` / VPS / Cloud) et vérification de cohérence (API / Streamlit).
 
 ---
 
