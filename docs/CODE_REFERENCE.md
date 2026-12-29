@@ -157,7 +157,7 @@ Charge les variables `DIABETE_*` depuis `.env` et `os.environ` (priorité à `os
 - **Permutation groupée pure** :
   - `_with_permuted_columns(x_val, col_indices, perm)` : retourne une copie avec uniquement le groupe permuté (aucune mutation d'état partagé).
   - `_logical_feature_name(col_name)` : regroupe `gender_*` → `"gender"` et `smoking_*` → `"smoking_history"`.
-  - `_compute_group_importances(...)` & `compute_grouped_permutation_importance(...)` : utilise `itertools.groupby` et un import local de `compute_pr_auc` (l'API reste ainsi sans `scikit-learn`).
+  - `_compute_group_importances(...)` & `compute_grouped_permutation_importance(...)` : utilise `itertools.groupby` et un import local de `compute_pr_auc` (l'API reste ainsi sans `scikit-learn`). Pour chaque variable métier, une même permutation aléatoire des lignes est appliquée simultanément à tout son groupe de colonnes (préservant la cohérence de l'encodage One-Hot), et l'importance correspond à la baisse moyenne `baseline_pr_auc - permuted_pr_auc` sur `n_repeats = 3` tirages.
 - **`build_interpretation_metadata(test_metrics, permutation_importances)`** : extrait les champs via `dataclasses.fields` (zéro `Any`).
 - **`compute_numeric_zscores(patient, state)`** : retourne `(nom, valeur_brute, ecart_z)` pour les 4 variables numériques.
 
