@@ -42,7 +42,7 @@ docker run --rm -p 8000:8000 diabete-mlp-api
    ```
 3. **Déploiements en ligne** :
    - **API REST** : [https://diabete-vere.onrender.com](https://diabete-vere.onrender.com) *(sur instance gratuite Render, prévoir `DIABETE_API_TIMEOUT=60.0` ou un appel préalable à `/health` lors du démarrage à froid)*.
-   - **Interface web** : [Streamlit Community Cloud](https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/).
+   - **Interface web** : [Streamlit Community Cloud](https://appapppy-jpawkkvhuo9ejcnmurcko8.streamlit.app/) *(installe uniquement [`app/requirements.txt`](../app/requirements.txt), sans PyTorch ni Uvicorn)*.
 
 ---
 
