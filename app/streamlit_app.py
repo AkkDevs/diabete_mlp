@@ -69,5 +69,3 @@ if submitted:
         m3.metric("Seuil de décision (τ)", f"{thr_pct:.1f} %")
 
         st.info("Outil d'aide à l'évaluation statistique : cette estimation ne constitue pas un diagnostic médical.")
-        st.markdown("#### Interprétation des variables numériques (écart Z-score vs population d'entraînement)")
-        st.dataframe(result["zscores"], use_container_width=True, hide_index=True)
