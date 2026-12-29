@@ -2,7 +2,7 @@
 \label{sec:data}
 
 \subsection{Description du jeu de données}
-Le jeu de données étudié (\textit{Diabetes Prediction Dataset}~\cite{mustafa_kaggle}, publié sur Kaggle par Mohammed Mustafa sous l'identifiant \textit{iammustafatz} et présenté comme issu de dossiers médicaux électroniques) regroupe \textbf{100\,000 observations} brutes décrites par \textbf{8 variables explicatives} et une variable cible binaire indiquant le statut diabétique ($0$ : patient sain, $1$ : patient diabétique). Le Tableau~\ref{tab:variables} récapitule la nature et le codage retenu pour chaque attribut.
+Le jeu de données étudié (\textit{Diabetes Prediction Dataset}, publié sur Kaggle par Mohammed Mustafa sous l'identifiant \textit{iammustafatz} et présenté comme issu de dossiers médicaux électroniques) regroupe \textbf{100\,000 observations} brutes décrites par \textbf{8 variables explicatives} et une variable cible binaire indiquant le statut diabétique ($0$ : patient sain, $1$ : patient diabétique). Le Tableau~\ref{tab:variables} récapitule la nature et le codage retenu pour chaque attribut.
 
 \begin{table}[H]
 \centering
@@ -142,7 +142,7 @@ Pour pallier ces limites, les métriques suivantes sont hiérarchisées selon le
     \begin{equation}
         \text{PR-AUC} = \sum_{k} (R_k - R_{k-1}) \, P_k,
     \end{equation}
-    où $R_k$ et $P_k$ désignent le Rappel et la Précision au seuil $\tau_k$. Les Vrais Négatifs ($\text{VN}$) n'apparaissant nulle part dans cette expression, chaque Faux Positif pénalise directement $P_k$ (un modèle aléatoire n'obtient que $0{,}0882$ sur nos données), ce qui fait de la PR-AUC notre critère directeur pour comparer les architectures indépendamment d'un seuil unique~\cite{saito2015}.
+    où $R_k$ et $P_k$ désignent le Rappel et la Précision au seuil $\tau_k$. Les Vrais Négatifs ($\text{VN}$) n'apparaissant nulle part dans cette expression, chaque Faux Positif pénalise directement $P_k$ (un modèle aléatoire n'obtient que $0{,}0882$ sur nos données), ce qui fait de la PR-AUC notre critère directeur pour comparer les architectures indépendamment d'un seuil unique.
     \item \textbf{Critères opérationnels de décision --- Rappel, Précision et Score $F_1$ (priorité haute à seuil fixé)} : pour un seuil $\tau$ donné,
     \begin{equation}
         \text{Précision} = \frac{\text{VP}}{\text{VP} + \text{FP}}, \qquad \text{Rappel} = \frac{\text{VP}}{\text{VP} + \text{FN}}, \qquad F_1 = \frac{2 \cdot \text{Précision} \cdot \text{Rappel}}{\text{Précision} + \text{Rappel}},
@@ -152,5 +152,5 @@ Pour pallier ces limites, les métriques suivantes sont hiérarchisées selon le
     \begin{equation}
         \text{ROC-AUC} = \int_0^1 R(\alpha)\,d\alpha = \sum_{k} \frac{(\alpha_k - \alpha_{k-1}) \cdot (R_k + R_{k-1})}{2},
     \end{equation}
-    où $S_k = \text{VN}_k / (\text{VN}_k + \text{FP}_k)$ désigne la Spécificité (proportion de patients sains correctement écartés), de sorte que $\alpha_k = \text{FP}_k / (\text{FP}_k + \text{VN}_k)$ rapporte les Faux Positifs à l'ensemble des patients sains majoritaires. La ROC-AUC reste donc optimiste en contexte déséquilibré ($0{,}50$ pour un modèle aléatoire)~\cite{saito2015} et n'est conservée, avec l'exactitude globale, qu'à titre indicatif et jamais comme critère de sélection.
+    où $S_k = \text{VN}_k / (\text{VN}_k + \text{FP}_k)$ désigne la Spécificité (proportion de patients sains correctement écartés), de sorte que $\alpha_k = \text{FP}_k / (\text{FP}_k + \text{VN}_k)$ rapporte les Faux Positifs à l'ensemble des patients sains majoritaires. La ROC-AUC reste donc optimiste en contexte déséquilibré ($0{,}50$ pour un modèle aléatoire) et n'est conservée, avec l'exactitude globale, qu'à titre indicatif et jamais comme critère de sélection.
 \end{enumerate}
